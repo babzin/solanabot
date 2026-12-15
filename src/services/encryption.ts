@@ -5,6 +5,14 @@ import { env } from '../config/env.js';
 
 const ALGORITHM = 'aes-256-gcm';
 
+function getMasterKey(): Buffer {
+  const configuredKey = env.ENCRYPTION_MASTER_KEY;
+  if (!configuredKey || !/^[0-9a-fA-F]{64}$/.test(configuredKey)) {
+    throw new Error('ENCRYPTION_MASTER_KEY must be configured as exactly 64 hexadecimal characters. Wallet encryption is unavailable until it is set.');
+  }
+  return Buffer.from(configuredKey, 'hex');
+}
+
 export interface EncryptedData {
   ciphertext: string;
   iv: string;
@@ -46,7 +54,7 @@ export function isValidPrivateKey(rawSecret: string): boolean {
  * Encrypts a raw private key using AES-256-GCM authenticated encryption
  */
 export function encryptPrivateKey(rawSecret: string): EncryptedData {
-  const masterKey = Buffer.from(env.ENCRYPTION_MASTER_KEY, 'hex');
+  const masterKey = getMasterKey();
   const iv = crypto.randomBytes(12); // Standard 12-byte IV for GCM
   const cipher = crypto.createCipheriv(ALGORITHM, masterKey, iv);
 
@@ -65,7 +73,7 @@ export function encryptPrivateKey(rawSecret: string): EncryptedData {
  * Decrypts ciphertext with IV and Tag into a live Solana Keypair for transaction signing
  */
 export function decryptUserKeypair(ciphertext: string, ivHex: string, tagHex: string): Keypair {
-  const masterKey = Buffer.from(env.ENCRYPTION_MASTER_KEY, 'hex');
+  const masterKey = getMasterKey();
   const decipher = crypto.createDecipheriv(ALGORITHM, masterKey, Buffer.from(ivHex, 'hex'));
   decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
 
