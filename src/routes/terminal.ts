@@ -380,35 +380,14 @@ export async function terminalRoutes(fastify: FastifyInstance): Promise<void> {
    * Reset Trading Wallet - Resets to fresh $1,000.00 USD starting balance
    */
   fastify.post('/api/paper/reset', async (_request: FastifyRequest, reply: FastifyReply) => {
-    try {
-      const { resetPaperTradingWallet } = await import('../services/paperTrading.js');
-      const wallet = await resetPaperTradingWallet();
-      return reply.send({
-        success: true,
-        message: 'Portfolio successfully reset to a fresh $1,000.00 USD balance.',
-        wallet,
-      });
-    } catch (err: any) {
-      return reply.code(500).send({ success: false, error: err.message });
-    }
+    return reply.code(403).send({ success: false, error: 'Paper portfolio write endpoints are disabled until authenticated user-level access control is implemented.' });
   });
 
   /**
    * Fund / Top-up Trading Wallet with custom or default amount
    */
   fastify.post('/api/paper/fund', async (request: FastifyRequest<{ Body: { amountUsd?: number } }>, reply: FastifyReply) => {
-    try {
-      const amountUsd = Number(request.body?.amountUsd) || 1000.0;
-      const { topUpPaperTradingWallet } = await import('../services/paperTrading.js');
-      const wallet = await topUpPaperTradingWallet(amountUsd);
-      return reply.send({
-        success: true,
-        message: `Portfolio topped up with +$${amountUsd.toFixed(2)} USD.`,
-        wallet,
-      });
-    } catch (err: any) {
-      return reply.code(500).send({ success: false, error: err.message });
-    }
+    return reply.code(403).send({ success: false, error: 'Paper portfolio write endpoints are disabled until authenticated user-level access control is implemented.' });
   });
 
   /**
@@ -426,31 +405,16 @@ export async function terminalRoutes(fastify: FastifyInstance): Promise<void> {
    * Exit All Paper Positions API
    */
   fastify.post('/api/paper/exit-all', async (_request: FastifyRequest, reply: FastifyReply) => {
-    try {
-      const { exitAllPaperPositions } = await import('../services/paperTrading.js');
-      const result = await exitAllPaperPositions('MANUAL_EXIT_ALL');
-      return reply.send(result);
-    } catch (err: any) {
-      return reply.code(500).send({ success: false, error: err.message });
-    }
+    return reply.code(403).send({ success: false, error: 'Paper portfolio write endpoints are disabled until authenticated user-level access control is implemented.' });
   });
 
   /**
    * Exit Specific Paper Position API
    */
   fastify.post('/api/paper/exit/:mint', async (request: FastifyRequest<{ Params: { mint: string } }>, reply: FastifyReply) => {
-    const { mint } = request.params;
-    try {
-      const { exitPaperPosition } = await import('../services/paperTrading.js');
-      const result = await exitPaperPosition(mint);
-      if (!result.success) {
-        return reply.code(404).send(result);
-      }
-      return reply.send(result);
-    } catch (err: any) {
-      return reply.code(500).send({ success: false, error: err.message });
-    }
+    return reply.code(403).send({ success: false, error: 'Paper portfolio write endpoints are disabled until authenticated user-level access control is implemented.' });
   });
+
 }
 
 
