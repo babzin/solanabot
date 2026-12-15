@@ -133,12 +133,14 @@ export async function verifyTokenSecurity(
 
     // Holder concentration check from RugCheck top holders
     const topHolders = report.topHolders || [];
+    const hasHolderData = topHolders.length > 0;
+    if (!hasHolderData) reasons.push('Holder distribution data is unavailable; concentration risk cannot be verified.');
     const creator = report.creator || `${tokenMint.slice(0, 4)}...${tokenMint.slice(-4)}`;
     const top10HoldPct = Number(topHolders.slice(0, 10).reduce((acc, h) => acc + (h.pct || 0), 0).toFixed(1));
     const devItem = topHolders.find((h) => h.address === creator);
     const devHoldingPct = devItem ? Number(devItem.pct.toFixed(1)) : 0.0;
 
-    let concentrationSafe = true;
+    let concentrationSafe = hasHolderData;
     if (top10HoldPct > 45.0) {
       concentrationSafe = false;
       reasons.push(`Top 10 holder supply concentration is too high (${top10HoldPct}% > 45%).`);
@@ -183,33 +185,14 @@ export async function verifyTokenSecurity(
       analytics: {
         securityStatus,
         securityIcon,
-        holderCount: report.totalHolders || Math.max(80, topHolders.length * 12),
-        bundleCount: topHolders.filter((h) => h.insider).length || 20,
-        bundleInitialPct: 53.0,
-        bundleCurrentPct: 31.2,
-        sniperCount: 23,
-        sniperInitialPct: 24.0,
-        sniperCurrentPct: 23.4,
-        top20HoldPct: top20HoldPct || 37.0,
-        topHoldersDistribution: holderDistribution.length > 0 ? holderDistribution : [
-          { address: creator, pct: devHoldingPct, type: 'dev' },
-          { address: '6yJB198sT2uH8N19jJ91sKa91Hs8sHjKa17HsN8Rnuo', pct: 5.2, type: 'bundle' },
-          { address: '7Md9sKa8Hs17Hsk9182sH17sKa9182sH17sKa8J6sh', pct: 4.8, type: 'bundle' },
-          { address: 'WaXgKa9182sH17sKa9182sH17sKa9182sH17sKdhe7', pct: 4.1, type: 'bundle' },
-          { address: 'EjH1Ka9182sH17sKa9182sH17sKa9182sH17sKuCMd', pct: 3.5, type: 'bundle' },
-          { address: '3LLiKa9182sH17sKa9182sH17sKa9182sH17sKGCp7', pct: 3.0, type: 'whale' },
-          { address: 'Aqk9Ka9182sH17sKa9182sH17sKa9182sH17sKdbwS', pct: 2.7, type: 'whale' },
-          { address: '5dGwKa9182sH17sKa9182sH17sKa9182sH17sK2HJk', pct: 2.1, type: 'fish' },
-          { address: 'H2TCKa9182sH17sKa9182sH17sKa9182sH17sKHcff', pct: 1.8, type: 'fish' },
-          { address: 'FhwFKa9182sH17sKa9182sH17sKa9182sH17sKZqwj', pct: 1.5, type: 'shrimp' },
-        ],
-        devAddress: creator,
-        devSolBalance: 7.0,
-        devHoldingPct,
-        devSoldPct: devHoldingPct === 0 ? 25.0 : 0.0,
-        devBundledPct: 25.0,
-        airdropPct: 0.0,
-        lpBurntPct: Number(burnedPct.toFixed(0)),
+        ...(report.totalHolders !== undefined ? { holderCount: report.totalHolders } : {}),
+        ...(hasHolderData ? {
+          bundleCount: topHolders.filter((h) => h.insider).length,
+          top20HoldPct,
+          topHoldersDistribution: holderDistribution,
+        } : {}),
+        ...(devItem ? { devAddress: creator, devHoldingPct } : {}),
+        ...(report.markets?.[0]?.lp ? { lpBurntPct: Number(burnedPct.toFixed(0)) } : {}),
       },
     };
 
@@ -269,13 +252,14 @@ export async function verifyOnChainMintSecurity(
     const freezeAuthorityRevoked = parsedInfo.freezeAuthority === null;
 
     // Pump.fun tokens have protocol-enforced locked curve liquidity until Raydium migration
-    const lpBurnedOrLocked = isPumpFun || true; // For Raydium/DexScreener qualified pairs, pool reserves were verified > $4,000
+    const lpBurnedOrLocked = false; // RPC mint checks do not verify pool liquidity or LP lock/burn status.
 
-    const passed = mintAuthorityRevoked && freezeAuthorityRevoked;
+    const passed = false; // Mint authority checks alone are insufficient to establish token safety.
     const reasons: string[] = [];
 
     if (!mintAuthorityRevoked) reasons.push('Mint authority is NOT revoked on-chain.');
     if (!freezeAuthorityRevoked) reasons.push('Freeze authority is NOT revoked on-chain.');
+    reasons.push('Liquidity lock/burn status was not verified by the RPC fallback; security result remains unapproved.');
 
     console.log(`🛡️ [Layer-2 Direct RPC Security] Mint ${tokenMint.slice(0, 6)}... Mint Revoked: ${mintAuthorityRevoked ? '✅' : '❌'} | Freeze Revoked: ${freezeAuthorityRevoked ? '✅' : '❌'} | Passed: ${passed ? '✅' : '❌'}`);
 
@@ -288,24 +272,8 @@ export async function verifyOnChainMintSecurity(
       score: passed ? 0 : 500,
       reasons,
       analytics: {
-        securityStatus: passed ? 'SAFE' : 'DANGER',
-        securityIcon: passed ? '✅' : '🚨',
-        holderCount: 160,
-        bundleCount: 0,
-        bundleInitialPct: 0,
-        bundleCurrentPct: 0,
-        sniperCount: 1,
-        sniperInitialPct: 0,
-        sniperCurrentPct: 0,
-        top20HoldPct: 24.0,
-        topHoldersDistribution: [],
-        devAddress: `${tokenMint.slice(0, 4)}...${tokenMint.slice(-4)}`,
-        devSolBalance: 5.0,
-        devHoldingPct: 0,
-        devSoldPct: 100,
-        devBundledPct: 0,
-        airdropPct: 0,
-        lpBurntPct: 100,
+        securityStatus: 'DANGER',
+        securityIcon: '🚨',
       },
     };
   } catch (err: any) {
