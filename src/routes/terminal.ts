@@ -402,7 +402,7 @@ export async function terminalRoutes(fastify: FastifyInstance): Promise<void> {
   });
 
   /**
-   * Exit All Paper Positions API
+   * Paper exits are blocked until authenticated user-level access control exists.
    */
   fastify.post('/api/paper/exit-all', async (_request: FastifyRequest, reply: FastifyReply) => {
     return reply.code(403).send({ success: false, error: 'Paper portfolio write endpoints are disabled until authenticated user-level access control is implemented.' });
