@@ -4,7 +4,6 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { prisma } from '../services/db.js';
 import { terminalEvents, TerminalEventType } from '../services/events.js';
-import { executeSnipeTrade, getActivePositions, getAllPositions } from '../services/sniper.js';
 import { getTokensForDate, getActiveTrackedTokens, getTrackedToken } from '../services/earlyTokenStore.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -268,15 +267,15 @@ export async function terminalRoutes(fastify: FastifyInstance): Promise<void> {
         }
       }
 
-      const winRate = totalSignals > 0 ? Math.round((winsCount / totalSignals) * 100) : 51;
-      const avgProfit = winsCount > 0 ? Number((totalWinMultiplier / winsCount).toFixed(1)) : 4.5;
+      const winRate = totalSignals > 0 ? Math.round((winsCount / totalSignals) * 100) : null;
+      const avgProfit = winsCount > 0 ? Number((totalWinMultiplier / winsCount).toFixed(1)) : null;
 
       return reply.send({
         date: today,
         totalSignals,
         winRatePercent: winRate,
         avgWinMultiplier: avgProfit,
-        bestToken: bestToken || { symbol: 'JEANPHIL', multiplier: 79.0, entryMarketCap: 50000, peakMarketCap: 3950000 },
+        bestToken,
         breakdown: counts,
       });
     } catch (err: any) {
@@ -338,37 +337,14 @@ export async function terminalRoutes(fastify: FastifyInstance): Promise<void> {
   });
 
   /**
-   * 1-Click Fast Sniping Execution
+   * Live execution is intentionally disabled in this monitoring-only build.
    */
-  fastify.post('/api/trade/snipe', async (request: FastifyRequest<{
-    Body: { tokenMint: string; tokenSymbol?: string; solAmount: number; slippagePercent?: number }
-  }>, reply: FastifyReply) => {
-    const { tokenMint, tokenSymbol, solAmount, slippagePercent } = request.body || {};
-    if (!tokenMint || !solAmount) {
-      return reply.code(400).send({ error: 'Missing tokenMint or solAmount' });
-    }
-
-    try {
-      const result = await executeSnipeTrade(
-        tokenMint,
-        Number(solAmount),
-        tokenSymbol || 'TOKEN'
-      );
-
-      return reply.send(result);
-    } catch (err: any) {
-      return reply.code(500).send({ success: false, error: err.message });
-    }
+  fastify.post('/api/trade/snipe', async (_request: FastifyRequest, reply: FastifyReply) => {
+    return reply.code(410).send({ success: false, enabled: false, error: 'Live trading is disabled. This service is for read-only monitoring and paper simulation.' });
   });
 
-  /**
-   * Active Positions
-   */
   fastify.get('/api/positions', async (_request: FastifyRequest, reply: FastifyReply) => {
-    return reply.send({
-      active: getActivePositions(),
-      all: getAllPositions(),
-    });
+    return reply.send({ enabled: false, message: 'Live positions are unavailable because live trading is disabled.', active: [], all: [] });
   });
 
   /**
@@ -436,55 +412,14 @@ export async function terminalRoutes(fastify: FastifyInstance): Promise<void> {
   });
 
   /**
-   * Exit All Trades API - Liquidates all active paper and live sniped trades, returning money to accounts
+   * Live exits are disabled; paper exits remain available separately.
    */
   fastify.post('/api/trade/exit-all', async (_request: FastifyRequest, reply: FastifyReply) => {
-    try {
-      const { exitAllPaperPositions } = await import('../services/paperTrading.js');
-      const { exitAllSnipedPositions } = await import('../services/sniper.js');
-
-      const paperExited = await exitAllPaperPositions('MANUAL_EXIT_ALL');
-      const snipeExited = await exitAllSnipedPositions();
-
-      return reply.send({
-        success: true,
-        message: 'All trades exited successfully. Money returned to account.',
-        paperExited,
-        snipeExited,
-      });
-    } catch (err: any) {
-      return reply.code(500).send({ success: false, error: err.message });
-    }
+    return reply.code(410).send({ success: false, enabled: false, error: 'Live trading and live position exits are disabled.' });
   });
 
-  /**
-   * Exit Specific Trade API - Liquidates an individual trade by mint or symbol
-   */
-  fastify.post('/api/trade/exit/:mint', async (request: FastifyRequest<{ Params: { mint: string } }>, reply: FastifyReply) => {
-    const { mint } = request.params;
-    try {
-      const { exitPaperPosition } = await import('../services/paperTrading.js');
-      const { exitSnipedPosition } = await import('../services/sniper.js');
-
-      const paper = await exitPaperPosition(mint);
-      const snipe = await exitSnipedPosition(mint);
-
-      if (!paper.success && !snipe.success) {
-        return reply.code(404).send({
-          success: false,
-          error: `No open trade found for "${mint}"`,
-        });
-      }
-
-      return reply.send({
-        success: true,
-        message: `Trade ${mint} exited successfully. Money returned to account.`,
-        paper,
-        snipe,
-      });
-    } catch (err: any) {
-      return reply.code(500).send({ success: false, error: err.message });
-    }
+  fastify.post('/api/trade/exit/:mint', async (_request: FastifyRequest, reply: FastifyReply) => {
+    return reply.code(410).send({ success: false, enabled: false, error: 'Live trading and live position exits are disabled.' });
   });
 
   /**
