@@ -110,15 +110,15 @@ export async function verifyTokenSecurity(
       if (!lpSecure) {
         reasons.push(`Liquidity is not sufficiently burned or locked (${(lockedPct + burnedPct).toFixed(1)}%).`);
       }
-    } else if (isPumpFun) {
-      // Pump.fun bonding curve tokens have locked curve liquidity until graduation
-      lpSecure = true;
-      burnedPct = 100;
     } else {
-      reasons.push('No verifiable Raydium or AMM LP pool detected on RugCheck.');
+      reasons.push(isPumpFun
+        ? 'Pump.fun bonding-curve liquidity status was not verified by the available report.'
+        : 'No verifiable Raydium or AMM LP pool detected on RugCheck.');
     }
 
     // RugCheck Risk Score check: Filter danger risks, ignoring standard early-stage 'warn' flags (e.g. high MC per holder)
+    const hasRiskData = Array.isArray(report.risks);
+    if (!hasRiskData) reasons.push('RugCheck risk data is unavailable.');
     const dangerRisks = (report.risks || []).filter((r) => r.level === 'danger');
     if (dangerRisks.length > 0) {
       const names = dangerRisks.map((r) => r.name).join(', ');
@@ -126,21 +126,22 @@ export async function verifyTokenSecurity(
     }
 
     const dangerScore = dangerRisks.reduce((acc, r) => acc + (r.score || 0), 0);
-    const scoreSafe = dangerScore <= 500 && dangerRisks.length === 0;
+    const scoreSafe = hasRiskData && dangerScore <= 500 && dangerRisks.length === 0;
     if (!scoreSafe) {
       reasons.push(`RugCheck critical danger score is elevated (${dangerScore} > 500).`);
     }
 
     // Holder concentration check from RugCheck top holders
     const topHolders = report.topHolders || [];
-    const hasHolderData = topHolders.length > 0;
-    if (!hasHolderData) reasons.push('Holder distribution data is unavailable; concentration risk cannot be verified.');
+    const hasHolderData = topHolders.length >= 10;
+    if (!hasHolderData) reasons.push('At least ten holder records are required; concentration risk cannot be verified from incomplete holder data.');
     const creator = report.creator || `${tokenMint.slice(0, 4)}...${tokenMint.slice(-4)}`;
     const top10HoldPct = Number(topHolders.slice(0, 10).reduce((acc, h) => acc + (h.pct || 0), 0).toFixed(1));
     const devItem = topHolders.find((h) => h.address === creator);
     const devHoldingPct = devItem ? Number(devItem.pct.toFixed(1)) : 0.0;
+    if (!devItem) reasons.push('Creator holder record is unavailable; developer concentration cannot be verified.');
 
-    let concentrationSafe = hasHolderData;
+    let concentrationSafe = hasHolderData && Boolean(devItem);
     if (top10HoldPct > 45.0) {
       concentrationSafe = false;
       reasons.push(`Top 10 holder supply concentration is too high (${top10HoldPct}% > 45%).`);
