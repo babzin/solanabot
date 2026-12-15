@@ -6,7 +6,7 @@ dotenv.config();
 const envSchema = z.object({
   PORT: z.coerce.number().default(3000),
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
-  ADMIN_SECRET_KEY: z.string().min(8).default('super_secret_admin_key_solana_123'),
+  ADMIN_SECRET_KEY: z.string().min(32).optional(),
 
   DATABASE_URL: z.string().url().default('postgresql://postgres:password@localhost:5432/solana_copy_bot?schema=public'),
   REDIS_URL: z.string().url().default('redis://localhost:6379'),
@@ -28,7 +28,7 @@ const envSchema = z.object({
       }
       return trimmed;
     }),
-  ENCRYPTION_MASTER_KEY: z.string().min(64).default('e8d2ab3c16150a31208d9fbadf3b8665d823fb79b69dab0034ddff5c827e22e3'),
+  ENCRYPTION_MASTER_KEY: z.string().regex(/^[0-9a-fA-F]{64}$/).optional(),
   TG_TOPIC_SAFE: z.coerce.number().default(0),
   TG_TOPIC_RISK: z.coerce.number().default(0),
 
@@ -69,7 +69,3 @@ if (!parsed.success) {
 }
 
 export const env = parsed.success ? parsed.data : envSchema.parse({});
-
-if (env.NODE_ENV === 'production' && env.ADMIN_SECRET_KEY === 'super_secret_admin_key_solana_123') {
-  console.warn('⚠️ WARNING: Using default ADMIN_SECRET_KEY in production! Please set a secure value in your .env');
-}
