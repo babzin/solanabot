@@ -5,6 +5,7 @@ import { env } from '../config/env.js';
 import { redis } from './redis.js';
 import { prisma } from './db.js';
 
+const LIVE_FEE_TRANSFERS_ENABLED = false;
 const ADMIN_CONFIG_FILE = path.join(process.cwd(), 'data', 'admin_config.json');
 const REDIS_KEY_ADMIN_CONFIG = 'solana_bot:admin_config';
 
@@ -200,6 +201,7 @@ export async function dispatchFeeTransferOnChain(
   feeType: 'ENTRY_FEE_1PCT' | 'PROFIT_FEE_15PCT' | 'SWEEP',
   metadata?: { userId?: string; tokenMint?: string }
 ): Promise<{ success: boolean; signature?: string; error?: string }> {
+  if (!LIVE_FEE_TRANSFERS_ENABLED) return { success: false, error: 'On-chain fee transfers are disabled in this monitoring-only build.' };
   const destination = cachedAdminConfig.adminFeeWallet;
   if (!destination) {
     return { success: false, error: 'No admin fee wallet configured.' };
@@ -278,6 +280,7 @@ export async function sweepServerFeesToAdmin(): Promise<{
   signature?: string;
   error?: string;
 }> {
+  if (!LIVE_FEE_TRANSFERS_ENABLED) return { success: false, solTransferred: 0, error: 'On-chain fee sweeps are disabled in this monitoring-only build.' };
   const destination = cachedAdminConfig.adminFeeWallet;
   if (!destination) {
     return { success: false, solTransferred: 0, error: 'No admin fee wallet configured. Please set a fee wallet first.' };

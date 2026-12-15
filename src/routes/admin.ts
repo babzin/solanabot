@@ -1,4 +1,5 @@
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { timingSafeEqual } from 'crypto';
 import { env } from '../config/env.js';
 import { prisma } from '../services/db.js';
 import { runEarlyTrendingRadarCycle } from '../services/earlyTrending.js';
@@ -8,8 +9,14 @@ import { redis } from '../services/redis.js';
 export async function adminRoutes(fastify: FastifyInstance): Promise<void> {
   // Authentication hook for all /api/admin routes
   fastify.addHook('preHandler', async (request: FastifyRequest, reply: FastifyReply) => {
-    const authHeader = request.headers['x-admin-key'] as string;
-    if (authHeader !== env.ADMIN_SECRET_KEY) {
+    const authHeader = request.headers['x-admin-key'];
+    const configuredKey = env.ADMIN_SECRET_KEY;
+    if (typeof authHeader !== 'string' || !configuredKey) {
+      return reply.code(503).send({ error: 'Admin API unavailable: ADMIN_SECRET_KEY is not configured.' });
+    }
+    const supplied = Buffer.from(authHeader, 'utf8');
+    const expected = Buffer.from(configuredKey, 'utf8');
+    if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
       return reply.code(401).send({ error: 'Unauthorized: Invalid admin secret key' });
     }
   });
