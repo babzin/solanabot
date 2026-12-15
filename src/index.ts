@@ -36,7 +36,7 @@ async function main() {
   console.log('====================================================');
 
   // 1. Register Fastify plugins
-  await server.register(cors, { origin: '*' });
+  await server.register(cors, { origin: false });
   await server.register(sensible);
 
   // 1b. Lightweight Health & Keep-Alive Endpoints (for UptimeRobot & Render free-tier keep-alive)
