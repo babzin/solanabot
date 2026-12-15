@@ -50,7 +50,7 @@ const envSchema = z.object({
   PRICE_IMPACT_MAX_PERCENT: z.coerce.number().default(3.0),
   MIN_POOL_RESERVE_SOL: z.coerce.number().default(25.0),
   DISCOVERY_INTERVAL_HOURS: z.coerce.number().default(24),
-  ENABLE_TUNNEL: z.coerce.boolean().default(true),
+  ENABLE_TUNNEL: z.coerce.boolean().default(false),
 
   // --- AI INTELLIGENCE & SLM CO-PILOT ---
   GEMINI_API_KEY: z.string().optional(),
