@@ -607,6 +607,7 @@ export async function executeUserSnipeTrade(
   tokenSymbol?: string,
   priceUsd?: number
 ): Promise<SnipeResult> {
+  return { success: false, simulated: true, signature: '', solAmount: 0, tokenAmount: 0, tokenMint, error: 'Live trading is disabled in this monitoring-only build.' };
   const { userId, keypair } = userCtx;
   const lamports = Math.floor(solAmount * 1e9);
   const slippageBps = userCtx.slippageBps || 1500;
@@ -821,6 +822,7 @@ export async function executeUserSnipeSell(
   priceUsd?: number,
   sellPercent: number = 100
 ): Promise<SnipeResult> {
+  return { success: false, simulated: true, signature: '', solAmount: 0, tokenAmount: 0, tokenMint, error: 'Live trading is disabled in this monitoring-only build.' };
   const userPref = await getUserPreferences(userId);
   let keypair: Keypair | null = null;
   if (userPref.encryptedSecret && userPref.encryptionIv && userPref.encryptionTag) {
@@ -1147,6 +1149,7 @@ export async function executeSolWithdrawal(
   destinationAddress: string,
   amountSol: number | 'ALL'
 ): Promise<{ success: boolean; signature?: string; solTransferred: number; error?: string }> {
+  return { success: false, solTransferred: 0, error: 'Live wallet withdrawals are disabled in this monitoring-only build.' };
   const userPref = await getUserPreferences(telegramUserId);
   if (!userPref.encryptedSecret || !userPref.encryptionIv || !userPref.encryptionTag) {
     return { success: false, solTransferred: 0, error: 'No wallet connected.' };
@@ -1255,43 +1258,14 @@ export async function exitAllSnipedPositions(): Promise<{
   profitableCount: number;
   losingCount: number;
   results: SnipeResult[];
-}> {
-  const active = getActivePositions();
-  const results: SnipeResult[] = [];
-  let totalSol = 0;
-  let totalGrossSol = 0;
-  let totalProfitFeeSol = 0;
-  let profitableCount = 0;
-  let losingCount = 0;
-
-  for (const pos of active) {
-    const res = await executeSnipeSell(pos.tokenMint, pos.tokenSymbol, pos.currentPriceUsd, 100);
-    pos.status = 'CLOSED';
-    pos.closedAt = Date.now();
-    pos.remainingTokens = 0;
-    pos.exitReason = 'MANUAL_EXIT_ALL';
-    if (res.solAmount !== undefined) {
-      totalSol += res.solAmount;
-      totalGrossSol += (res.grossSol ?? res.solAmount);
-      totalProfitFeeSol += (res.profitFeeSol ?? 0);
-      if (res.isProfitable) {
-        profitableCount++;
-      } else {
-        losingCount++;
-      }
-      pos.realizedSolProfit += (res.grossProfitSol ? (res.grossProfitSol - (res.profitFeeSol || 0)) : (res.solAmount - pos.solInvested));
-    }
-    results.push(res);
-  }
-
-  return {
-    count: active.length,
-    totalSol: Number(totalSol.toFixed(4)),
-    totalGrossSol: Number(totalGrossSol.toFixed(4)),
-    totalProfitFeeSol: Number(totalProfitFeeSol.toFixed(4)),
-    profitableCount,
-    losingCount,
-    results,
+}> {  return {
+    count: 0,
+    totalSol: 0,
+    totalGrossSol: 0,
+    totalProfitFeeSol: 0,
+    profitableCount: 0,
+    losingCount: 0,
+    results: [],
   };
 }
 
