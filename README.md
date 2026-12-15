@@ -1,5 +1,7 @@
 # SolanaBot
 
+> **Security status:** This branch is monitoring and paper-simulation only. Live buys, sells, exits, withdrawals, and admin fee transfers are disabled. Do not connect a funded wallet or expose the service publicly while the remaining security work is incomplete. See [Security and Implementation Review](docs/SECURITY_AND_IMPLEMENTATION_REVIEW.md).
+
 **A multi-source Solana token monitoring and analysis project.**
 
 SolanaBot explores how information from multiple public data providers can be collected, normalised, checked and presented through a monitoring workflow.
