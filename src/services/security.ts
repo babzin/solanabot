@@ -176,7 +176,7 @@ export async function verifyTokenSecurity(
 
     const result: SecurityCheckResult = {
       passed,
-      isPumpFun: false,
+      isPumpFun,
       mintAuthorityRevoked: mintRevoked,
       freezeAuthorityRevoked: freezeRevoked,
       lpBurnedOrLocked: lpSecure,
