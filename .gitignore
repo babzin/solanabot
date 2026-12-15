@@ -13,3 +13,7 @@ tg_cookies.txt
 !.env.example
 !.env.sample
 !.env.template
+
+# Runtime state and local tunnel binary (already-tracked files need separate review)
+data/*.json
+cloudflared.exe
