@@ -1266,7 +1266,8 @@ export async function exitAllSnipedPositions(): Promise<{
   profitableCount: number;
   losingCount: number;
   results: SnipeResult[];
-}> {  return {
+}> {
+  return {
     count: 0,
     totalSol: 0,
     totalGrossSol: 0,
