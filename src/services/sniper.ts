@@ -16,6 +16,8 @@ import { env } from '../config/env.js';
 import { prisma } from './db.js';
 import { decryptUserKeypair } from './encryption.js';
 
+const LIVE_TRANSACTIONS_ENABLED = false;
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const DATA_DIR = path.resolve(__dirname, '../../data');
@@ -607,7 +609,9 @@ export async function executeUserSnipeTrade(
   tokenSymbol?: string,
   priceUsd?: number
 ): Promise<SnipeResult> {
-  return { success: false, simulated: true, signature: '', solAmount: 0, tokenAmount: 0, tokenMint, error: 'Live trading is disabled in this monitoring-only build.' };
+  if (!LIVE_TRANSACTIONS_ENABLED) {
+    return { success: false, simulated: true, signature: '', solAmount: 0, tokenAmount: 0, tokenMint, error: 'Live trading is disabled in this monitoring-only build.' };
+  }
   const { userId, keypair } = userCtx;
   const lamports = Math.floor(solAmount * 1e9);
   const slippageBps = userCtx.slippageBps || 1500;
@@ -822,7 +826,9 @@ export async function executeUserSnipeSell(
   priceUsd?: number,
   sellPercent: number = 100
 ): Promise<SnipeResult> {
-  return { success: false, simulated: true, signature: '', solAmount: 0, tokenAmount: 0, tokenMint, error: 'Live trading is disabled in this monitoring-only build.' };
+  if (!LIVE_TRANSACTIONS_ENABLED) {
+    return { success: false, simulated: true, signature: '', solAmount: 0, tokenAmount: 0, tokenMint, error: 'Live trading is disabled in this monitoring-only build.' };
+  }
   const userPref = await getUserPreferences(userId);
   let keypair: Keypair | null = null;
   if (userPref.encryptedSecret && userPref.encryptionIv && userPref.encryptionTag) {
@@ -1149,7 +1155,9 @@ export async function executeSolWithdrawal(
   destinationAddress: string,
   amountSol: number | 'ALL'
 ): Promise<{ success: boolean; signature?: string; solTransferred: number; error?: string }> {
-  return { success: false, solTransferred: 0, error: 'Live wallet withdrawals are disabled in this monitoring-only build.' };
+  if (!LIVE_TRANSACTIONS_ENABLED) {
+    return { success: false, solTransferred: 0, error: 'Live wallet withdrawals are disabled in this monitoring-only build.' };
+  }
   const userPref = await getUserPreferences(telegramUserId);
   if (!userPref.encryptedSecret || !userPref.encryptionIv || !userPref.encryptionTag) {
     return { success: false, solTransferred: 0, error: 'No wallet connected.' };
