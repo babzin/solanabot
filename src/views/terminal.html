@@ -688,7 +688,7 @@
           <div class="token-avatar" id="token-avatar">🪙</div>
           <div>
             <div style="display:flex; align-items:center; gap:8px;">
-              <a id="token-name-link" href="https://dexscreener.com" target="_blank" title="Open on DexScreener" style="text-decoration:none; color:inherit;">
+              <a id="token-name-link" title="Open on DexScreener" target="_blank" rel="noopener noreferrer" style="text-decoration:none; color:inherit;" aria-disabled="true" tabindex="-1">
                 <span class="token-header-name" id="token-name">Select a Gem</span>
               </a>
               <span class="age-badge" id="token-age">--</span>
@@ -701,10 +701,10 @@
         </div>
 
         <div class="token-socials" id="token-socials">
-          <a href="#" target="_blank" class="social-btn" id="link-chart">📊 DexScreener</a>
-          <a href="#" target="_blank" class="social-btn" id="link-x" style="display:none;">𝕏 Twitter</a>
-          <a href="#" target="_blank" class="social-btn" id="link-tg" style="display:none;">✈️ TG</a>
-          <a href="#" target="_blank" class="social-btn" id="link-web" style="display:none;">🌐 Web</a>
+          <a target="_blank" rel="noopener noreferrer" class="social-btn" id="link-chart" aria-disabled="true" tabindex="-1">📊 DexScreener</a>
+          <a target="_blank" rel="noopener noreferrer" class="social-btn" id="link-x" style="display:none;">𝕏 Twitter</a>
+          <a target="_blank" rel="noopener noreferrer" class="social-btn" id="link-tg" style="display:none;">✈️ TG</a>
+          <a target="_blank" rel="noopener noreferrer" class="social-btn" id="link-web" style="display:none;">🌐 Web</a>
         </div>
       </div>
 
@@ -836,103 +836,183 @@
   <script>
     let activeToken = null;
 
-    // Toast notifications
-    function showToast(msg) {
-      const c = document.getElementById('toasts');
-      const t = document.createElement('div');
-      t.className = 'toast';
-      t.innerHTML = msg;
-      c.appendChild(t);
-      setTimeout(() => t.remove(), 4500);
+    // Toasts render plain text so token metadata cannot inject HTML.
+    function showToast(message) {
+      const container = document.getElementById('toasts');
+      if (!container) return;
+      const toast = document.createElement('div');
+      toast.className = 'toast';
+      toast.textContent = String(message);
+      container.appendChild(toast);
+      setTimeout(() => toast.remove(), 4500);
     }
 
-    function formatUsd(amount) {
-      if (!amount || isNaN(amount)) return '$0';
+    function formatUsd(value) {
+      const amount = Number(value);
+      if (!Number.isFinite(amount) || amount <= 0) return '—';
       if (amount >= 1_000_000) return `$${(amount / 1_000_000).toFixed(1)}M`;
       if (amount >= 1_000) return `$${(amount / 1_000).toFixed(1)}K`;
-      return `$${amount.toFixed(0)}`;
+      return `$${amount.toFixed(2)}`;
     }
 
-    // Load active token details into Center & Right panels
+    function escapeHtml(value) {
+      return String(value ?? '').replace(/[&<>"']/g, (char) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      })[char]);
+    }
+
+    function safeHttpsUrl(value, allowedHosts) {
+      if (typeof value !== 'string' || !value.trim()) return null;
+      try {
+        const url = new URL(value);
+        if (url.protocol !== 'https:') return null;
+        if (allowedHosts && !allowedHosts.some((host) => url.hostname === host || url.hostname.endsWith('.' + host))) return null;
+        return url.href;
+      } catch {
+        return null;
+      }
+    }
+
+    // Load active token details into the center and right panels.
     function selectToken(token) {
+      if (!token || typeof token.tokenMint !== 'string') {
+        showToast('Token details are unavailable.');
+        return;
+      }
       activeToken = token;
-      
-      // Update Active Card Highlights
-      document.querySelectorAll('.radar-card').forEach(el => {
-        el.classList.toggle('active', el.dataset.mint === token.tokenMint);
+
+      document.querySelectorAll('.radar-card').forEach((element) => {
+        element.classList.toggle('active', element.dataset.mint === token.tokenMint);
       });
 
-      // Token Header
-      document.getElementById('token-name').innerText = `${token.tokenName || token.tokenSymbol} ($${token.tokenSymbol})`;
-      document.getElementById('token-age').innerText = token.ageText || '2m';
-      document.getElementById('token-mint').innerText = `MINT: ${token.tokenMint}`;
-      if (token.imageUrl) {
+      const symbol = String(token.tokenSymbol || 'TOKEN');
+      const name = String(token.tokenName || symbol);
+      const tokenName = document.getElementById('token-name');
+      tokenName.textContent = `${name} ($${symbol})`;
+      document.getElementById('token-age').textContent = token.ageText || '—';
+      document.getElementById('token-mint').textContent = `MINT: ${token.tokenMint}`;
+
+      const avatar = document.getElementById('token-avatar');
+      const imageUrl = safeHttpsUrl(token.imageUrl);
+      if (imageUrl) {
         const img = document.createElement('img');
-        img.src = token.imageUrl;
+        img.src = imageUrl;
+        img.alt = `${symbol} token logo`;
         img.className = 'token-avatar';
-        document.getElementById('token-avatar').replaceWith(img);
         img.id = 'token-avatar';
+        avatar.replaceWith(img);
+      } else if (avatar.tagName === 'IMG') {
+        const placeholder = document.createElement('div');
+        placeholder.id = 'token-avatar';
+        placeholder.className = 'token-avatar';
+        placeholder.textContent = '🪙';
+        avatar.replaceWith(placeholder);
       }
 
-      // DexScreener Chart
-      const chartUrl = token.dexUrl || `https://dexscreener.com/solana/${token.tokenMint}`;
-      document.getElementById('link-chart').href = chartUrl;
+      const mint = encodeURIComponent(token.tokenMint);
+      const candidateChartUrl = safeHttpsUrl(token.dexUrl, ['dexscreener.com']);
+      const chartUrl = candidateChartUrl || `https://dexscreener.com/solana/${mint}`;
+      const chartLink = document.getElementById('link-chart');
+      chartLink.href = chartUrl;
+      chartLink.setAttribute('aria-disabled', 'false');
+      chartLink.removeAttribute('tabindex');
+
       const nameLink = document.getElementById('token-name-link');
-      if (nameLink) nameLink.href = chartUrl;
-      const embedUrl = chartUrl.includes('?') ? `${chartUrl}?embed=1&theme=dark&trades=0` : `${chartUrl}?embed=1&theme=dark&trades=0`;
-      document.getElementById('dex-chart-iframe').src = embedUrl;
+      if (nameLink) {
+        nameLink.href = chartUrl;
+        nameLink.setAttribute('aria-disabled', 'false');
+        nameLink.removeAttribute('tabindex');
+      }
 
-      // Socials
-      const xBtn = document.getElementById('link-x');
-      if (token.xUrl) { xBtn.href = token.xUrl; xBtn.style.display = 'inline-block'; } else { xBtn.style.display = 'none'; }
-      const tgBtn = document.getElementById('link-tg');
-      if (token.tgUrl) { tgBtn.href = token.tgUrl; tgBtn.style.display = 'inline-block'; } else { tgBtn.style.display = 'none'; }
-      const webBtn = document.getElementById('link-web');
-      if (token.webUrl) { webBtn.href = token.webUrl; webBtn.style.display = 'inline-block'; } else { webBtn.style.display = 'none'; }
+      const embedUrl = new URL(chartUrl);
+      embedUrl.searchParams.set('embed', '1');
+      embedUrl.searchParams.set('theme', 'dark');
+      embedUrl.searchParams.set('trades', '0');
+      document.getElementById('dex-chart-iframe').src = embedUrl.href;
 
-      // Metrics
-      document.getElementById('m-price').innerText = token.priceUsd ? `$${token.priceUsd.toFixed(6)}` : '$0.00005';
-      document.getElementById('m-mc').innerText = formatUsd(token.marketCap || token.entryMarketCap);
-      const peakVal = token.peakPriceUsd && token.priceUsd ? Math.max(token.marketCap * 1.05, (token.peakPriceUsd / token.priceUsd) * token.marketCap) : token.marketCap * 1.08;
-      document.getElementById('m-peak').innerText = formatUsd(peakVal);
-      document.getElementById('m-liq').innerText = formatUsd(token.liquidityUsd || (token.marketCap * 0.35));
-      document.getElementById('m-vol').innerText = formatUsd(token.volume1h || (token.marketCap * 0.28));
-      document.getElementById('m-holders').innerText = token.holderCount || 393;
+      const socialLinks = [
+        ['link-x', token.xUrl],
+        ['link-tg', token.tgUrl],
+        ['link-web', token.webUrl],
+      ];
+      socialLinks.forEach(([id, rawUrl]) => {
+        const element = document.getElementById(id);
+        const url = safeHttpsUrl(rawUrl);
+        if (url) {
+          element.href = url;
+          element.style.display = 'inline-block';
+        } else {
+          element.removeAttribute('href');
+          element.style.display = 'none';
+        }
+      });
 
-      // Forensics
-      document.getElementById('aud-bundles').innerText = `${token.bundleCount || 10} • ${token.bundleInitialPct || 57}% ➔ ${token.bundleCurrentPct || 3.3}%`;
-      document.getElementById('aud-snipers').innerText = `${token.sniperCount || 3} • ${token.sniperInitialPct || 3}% ➔ ${token.sniperCurrentPct || 1.2}% 🤍`;
-      const devSol = token.devSolBalance ?? 0;
-      const devHold = token.devHoldingPct ?? 0;
-      const soldIcon = devHold === 0 ? '🟢' : '🔴';
-      document.getElementById('aud-dev').innerText = `${devSol} SOL | ${devHold}% (Sold: ${token.devSoldPct || 0}% ${soldIcon})`;
-      document.getElementById('aud-fake').innerText = `$${token.fakeVolumeUsd || 310} [${token.fakeVolumePct || 0.7}%]`;
+      const marketCap = Number(token.marketCap ?? token.currentMarketCap ?? token.entryMarketCap);
+      const price = Number(token.priceUsd);
+      const entryPrice = Number(token.entryPriceUsd);
+      const peakPrice = Number(token.peakPriceUsd);
+      const entryMarketCap = Number(token.entryMarketCap);
+      const peakMarketCap = peakPrice > 0 && entryPrice > 0 && entryMarketCap > 0
+        ? (peakPrice / entryPrice) * entryMarketCap
+        : 0;
 
-      const top20 = token.top20Pct || 31;
-      document.getElementById('aud-first20').innerText = `${top20}% | 📦 ${Math.round(top20 * 0.7)}%`;
+      document.getElementById('m-price').textContent = price > 0 ? `$${price.toPrecision(6)}` : '—';
+      document.getElementById('m-mc').textContent = formatUsd(marketCap);
+      document.getElementById('m-peak').textContent = formatUsd(peakMarketCap);
+      document.getElementById('m-liq').textContent = formatUsd(token.liquidityUsd);
+      document.getElementById('m-vol').textContent = formatUsd(token.volume1h);
+      document.getElementById('m-holders').textContent = Number.isFinite(Number(token.holderCount)) && token.holderCount != null
+        ? Number(token.holderCount).toLocaleString()
+        : '—';
 
-      // Render 20 Interactive Clickable Emojis
+      document.getElementById('aud-bundles').textContent =
+        `${token.bundleCount ?? '—'} • ${token.bundleInitialPct ?? '—'}% ➔ ${token.bundleCurrentPct ?? '—'}%`;
+      document.getElementById('aud-snipers').textContent =
+        `${token.sniperCount ?? '—'} • ${token.sniperInitialPct ?? '—'}% ➔ ${token.sniperCurrentPct ?? '—'}% 🤍`;
+      const devSol = token.devSolBalance ?? '—';
+      const devHold = token.devHoldingPct ?? '—';
+      const soldIcon = Number(token.devHoldingPct) === 0 ? '🟢' : '🔴';
+      document.getElementById('aud-dev').textContent =
+        `${devSol} SOL | ${devHold}% (Sold: ${token.devSoldPct ?? '—'}% ${soldIcon})`;
+      document.getElementById('aud-fake').textContent =
+        token.fakeVolumeUsd != null || token.fakeVolumePct != null
+          ? `$${token.fakeVolumeUsd ?? '—'} [${token.fakeVolumePct ?? '—'}%]`
+          : '—';
+
+      const top20 = token.top20Pct;
+      document.getElementById('aud-first20').textContent =
+        top20 == null ? '—' : `${top20}% top 20 holders`;
+
       const grid = document.getElementById('holder-grid');
-      grid.innerHTML = '';
-      const distribution = token.topHoldersDistribution || [];
+      grid.replaceChildren();
+      const distribution = Array.isArray(token.topHoldersDistribution) ? token.topHoldersDistribution : [];
       const emojis = ['🛠️', '📦', '📦', '📦', '🐳', '🐟', '🐟', '🐟', '🍤', '🐟', '🐟', '🐟', '🍤', '🐟', '🐟', '🐟', '🍤', '🐟', '🐳', '🐟'];
-      for (let i = 0; i < 20; i++) {
+      for (let i = 0; i < Math.min(20, Math.max(distribution.length, 1)); i++) {
         const item = distribution[i];
-        const addr = item?.address || token.tokenMint;
-        let emo = emojis[i];
-        if (item?.type === 'dev') emo = '🛠️';
-        else if (item?.type === 'bundle') emo = '📦';
-        else if (item?.type === 'whale') emo = '🐳';
-        else if (item?.type === 'fish') emo = '🐟';
-        else if (item?.type === 'shrimp') emo = '🍤';
+        const address = typeof item?.address === 'string' ? item.address : '';
+        const emoji = item?.type === 'dev' ? '🛠️'
+          : item?.type === 'bundle' ? '📦'
+          : item?.type === 'whale' ? '🐳'
+          : item?.type === 'fish' ? '🐟'
+          : item?.type === 'shrimp' ? '🍤'
+          : emojis[i];
 
-        const a = document.createElement('a');
-        a.className = 'holder-bubble';
-        a.href = `https://solscan.io/account/${addr}`;
-        a.target = '_blank';
-        a.title = `Holder #${i + 1}: ${item?.pct || '2.5'}% (${addr.slice(0, 4)}...${addr.slice(-4)})`;
-        a.innerText = emo;
-        grid.appendChild(a);
+        if (/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)) {
+          const link = document.createElement('a');
+          link.className = 'holder-bubble';
+          link.href = `https://solscan.io/account/${encodeURIComponent(address)}`;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          link.title = `Holder #${i + 1}: ${item?.pct ?? '—'}%`;
+          link.textContent = emoji;
+          grid.appendChild(link);
+        } else {
+          const bubble = document.createElement('span');
+          bubble.className = 'holder-bubble';
+          bubble.title = 'Holder address unavailable';
+          bubble.textContent = emoji;
+          grid.appendChild(bubble);
+        }
       }
     }
 
@@ -953,6 +1033,9 @@
       if (filter === 'flops') {
         loadFlops();
       } else {
+        if (activeToken && !allTrendingTokens.some((token) => token?.tokenMint === activeToken.tokenMint)) {
+          activeToken = null;
+        }
         renderRadarFeed(allTrendingTokens, false);
         const multSuffix = trendingTotalMultiplier > 0 ? ` (+${trendingTotalMultiplier}X)` : '';
         const radarBadge = document.getElementById('radar-count');
@@ -963,174 +1046,304 @@
       }
     }
 
-    // Render left radar list
+    // Render radar cards with DOM APIs; never inject token metadata as HTML.
     function renderRadarFeed(tokens, isFlopView = false) {
       const container = document.getElementById('radar-feed');
-      if (!tokens || tokens.length === 0) {
-        const emptyMsg = isFlopView
-          ? 'No flopped coins detected today! All alerted gems are holding strong.'
+      if (!container) return;
+      if (!Array.isArray(tokens) || tokens.length === 0) {
+        const empty = document.createElement('div');
+        empty.style.cssText = 'text-align:center; padding:40px 10px; color:var(--text-dim);';
+        empty.textContent = isFlopView
+          ? 'No flopped coins detected for this period.'
           : 'No early trending gems detected yet. Scanning...';
-        container.innerHTML = `<div style="text-align:center; padding: 40px 10px; color: var(--text-dim);">${emptyMsg}</div>`;
+        container.replaceChildren(empty);
         return;
       }
-      container.innerHTML = '';
-      tokens.forEach((t, idx) => {
+
+      container.replaceChildren();
+      tokens.forEach((token) => {
+        if (!token || typeof token.tokenMint !== 'string') return;
         const card = document.createElement('div');
         card.className = isFlopView ? 'radar-card flop' : 'radar-card';
-        card.dataset.mint = t.tokenMint;
-        if (activeToken && activeToken.tokenMint === t.tokenMint) card.classList.add('active');
+        card.dataset.mint = token.tokenMint;
+        if (activeToken?.tokenMint === token.tokenMint) card.classList.add('active');
 
-        const cardChartUrl = t.dexUrl || `https://dexscreener.com/solana/${t.tokenMint}`;
-        const topBadge = isFlopView
-          ? `<span class="badge-flop">${t.dropFromEntryPct || -50}%</span>`
-          : `<span class="age-badge">${t.ageText || '2m'}</span>`;
+        const chartUrl = safeHttpsUrl(token.dexUrl, ['dexscreener.com'])
+          || `https://dexscreener.com/solana/${encodeURIComponent(token.tokenMint)}`;
 
-        const footerTag = isFlopView
-          ? `<span style="color:#ff6666; font-size:11px; font-weight:700;">🩸 Flopped Coin</span>`
-          : `<span class="safety-tag">✅ Mint/LP Safe</span>`;
+        const top = document.createElement('div');
+        top.className = 'radar-card-top';
+        const identity = document.createElement('div');
+        identity.className = 'token-id';
 
-        card.innerHTML = `
-          <div class="radar-card-top">
-            <div class="token-id">
-              <a href="${cardChartUrl}" target="_blank" title="Open DexScreener Chart" style="text-decoration:none; color:inherit;" onclick="event.stopPropagation();">
-                <span class="token-symbol" style="cursor:pointer; text-decoration:underline dotted;">$${t.tokenSymbol}</span>
-              </a>
-              <a href="${cardChartUrl}" target="_blank" title="Open DexScreener Chart" style="text-decoration:none; color:inherit;" onclick="event.stopPropagation();">
-                <span class="token-name" style="cursor:pointer; text-decoration:underline dotted;">${t.tokenName || ''}</span>
-              </a>
-            </div>
-            ${topBadge}
-          </div>
-          <div class="radar-stats">
-            <div class="r-stat">
-              <span class="r-stat-label">${isFlopView ? 'Current MC' : 'MC'}</span>
-              <span class="r-stat-val" style="color:${isFlopView ? '#ff6666' : 'var(--cyan)'};">${formatUsd(t.currentMarketCap || t.marketCap || t.entryMarketCap)}</span>
-            </div>
-            <div class="r-stat">
-              <span class="r-stat-label">Entry MC</span>
-              <span class="r-stat-val">${formatUsd(t.entryMarketCap || t.marketCap)}</span>
-            </div>
-            <div class="r-stat">
-              <span class="r-stat-label">Liq</span>
-              <span class="r-stat-val">${formatUsd(t.liquidityUsd)}</span>
-            </div>
-          </div>
-          <div class="radar-card-footer">
-            ${footerTag}
-            <span style="font-family:'JetBrains Mono'; font-size:10px; color:var(--text-muted);">${isFlopView ? (t.dropFromPeakPct ? `${t.dropFromPeakPct}% from peak` : 'Dipped') : `Score: ${t.potentialScore || 85}`}</span>
-          </div>
-        `;
+        const symbolLink = document.createElement('a');
+        symbolLink.href = chartUrl;
+        symbolLink.target = '_blank';
+        symbolLink.rel = 'noopener noreferrer';
+        symbolLink.title = 'Open DexScreener chart';
+        symbolLink.style.cssText = 'text-decoration:none;color:inherit;';
+        const symbol = document.createElement('span');
+        symbol.className = 'token-symbol';
+        symbol.style.cssText = 'cursor:pointer;text-decoration:underline dotted;';
+        symbol.textContent = `$${String(token.tokenSymbol || 'TOKEN')}`;
+        symbolLink.appendChild(symbol);
+        symbolLink.addEventListener('click', (event) => event.stopPropagation());
 
-        card.addEventListener('click', () => selectToken(t));
+        const nameLink = document.createElement('a');
+        nameLink.href = chartUrl;
+        nameLink.target = '_blank';
+        nameLink.rel = 'noopener noreferrer';
+        nameLink.title = 'Open DexScreener chart';
+        nameLink.style.cssText = 'text-decoration:none;color:inherit;';
+        const name = document.createElement('span');
+        name.className = 'token-name';
+        name.style.cssText = 'cursor:pointer;text-decoration:underline dotted;';
+        name.textContent = String(token.tokenName || '');
+        nameLink.appendChild(name);
+        nameLink.addEventListener('click', (event) => event.stopPropagation());
+
+        identity.append(symbolLink, nameLink);
+        top.appendChild(identity);
+
+        const badge = document.createElement('span');
+        badge.className = isFlopView ? 'badge-flop' : 'age-badge';
+        badge.textContent = isFlopView
+          ? `${token.dropFromEntryPct ?? '—'}%`
+          : String(token.ageText || '—');
+        top.appendChild(badge);
+        card.appendChild(top);
+
+        const stats = document.createElement('div');
+        stats.className = 'radar-stats';
+        const statRows = [
+          [isFlopView ? 'Current MC' : 'MC', formatUsd(token.currentMarketCap ?? token.marketCap ?? token.entryMarketCap)],
+          ['Entry MC', formatUsd(token.entryMarketCap ?? token.marketCap)],
+          ['Liq', formatUsd(token.liquidityUsd)],
+        ];
+        statRows.forEach(([label, value], index) => {
+          const cell = document.createElement('div');
+          cell.className = 'r-stat';
+          const heading = document.createElement('span');
+          heading.className = 'r-stat-label';
+          heading.textContent = label;
+          const result = document.createElement('span');
+          result.className = 'r-stat-val';
+          result.textContent = value;
+          if (index === 0) result.style.color = isFlopView ? '#ff6666' : 'var(--cyan)';
+          cell.append(heading, result);
+          stats.appendChild(cell);
+        });
+        card.appendChild(stats);
+
+        const footer = document.createElement('div');
+        footer.className = 'radar-card-footer';
+        const status = document.createElement('span');
+        status.className = isFlopView ? '' : 'safety-tag';
+        status.style.cssText = isFlopView ? 'color:#ff6666;font-size:11px;font-weight:700;' : '';
+        status.textContent = isFlopView ? '🩸 Flopped Coin' : '✅ Mint/LP Safe';
+        const score = document.createElement('span');
+        score.style.cssText = "font-family:'JetBrains Mono';font-size:10px;color:var(--text-muted);";
+        score.textContent = isFlopView
+          ? (token.dropFromPeakPct != null ? `${token.dropFromPeakPct}% from peak` : 'Drawdown')
+          : `Score: ${token.potentialScore ?? '—'}`;
+        footer.append(status, score);
+        card.appendChild(footer);
+
+        card.addEventListener('click', () => selectToken(token));
         container.appendChild(card);
       });
 
-      if (!activeToken && tokens.length > 0) {
-        selectToken(tokens[0]);
+      if (!activeToken && container.firstElementChild?.classList.contains('radar-card')) {
+        const firstMint = container.firstElementChild.dataset.mint;
+        const firstToken = tokens.find((token) => token?.tokenMint === firstMint);
+        if (firstToken) selectToken(firstToken);
       }
     }
 
     // Fetch initial list of trending tokens
     async function loadTrending() {
       try {
-        const res = await fetch('/api/trending');
-        const data = await res.json();
-        if (data.tokens) {
-          allTrendingTokens = data.tokens;
-          trendingTotalMultiplier = data.totalMultiplier || 0;
-          if (data.date) {
-            const dateBadge = document.getElementById('radar-date-badge');
-            if (dateBadge) dateBadge.innerText = `(${data.date})`;
-          }
-          if (currentRadarFilter === 'all') {
-            renderRadarFeed(allTrendingTokens, false);
-            const multSuffix = trendingTotalMultiplier > 0 ? ` (+${trendingTotalMultiplier}X)` : '';
-            const radarBadge = document.getElementById('radar-count');
-            if (radarBadge) {
-              radarBadge.innerText = `${allTrendingTokens.length} LIVE${multSuffix}`;
-              radarBadge.title = `All coins make a total of ${trendingTotalMultiplier}X`;
-            }
-          }
-          if (trendingTotalMultiplier > 0) {
-            const marquee = document.getElementById('ticker-marquee');
-            if (marquee && !document.getElementById('ticker-total-mult')) {
-              const span = document.createElement('span');
-              span.id = 'ticker-total-mult';
-              span.className = 'ticker-item';
-              span.innerHTML = `🚀 <b>TOTAL TOP GAINERS:</b> <span class="badge-win">+${trendingTotalMultiplier}X</span> <i>(all coins make a total of ${trendingTotalMultiplier}X)</i>`;
-              marquee.prepend(span);
-            }
+        const response = await fetch('/api/trending', { headers: { Accept: 'application/json' } });
+        if (!response.ok) throw new Error(`Request failed (${response.status})`);
+        const data = await response.json();
+        if (!data || !Array.isArray(data.tokens)) throw new Error('The trending API returned an invalid response.');
+
+        allTrendingTokens = data.tokens;
+        trendingTotalMultiplier = Number(data.totalMultiplier) || 0;
+        if (data.date) {
+          const dateBadge = document.getElementById('radar-date-badge');
+          if (dateBadge) dateBadge.textContent = `(${data.date})`;
+        }
+        if (currentRadarFilter === 'all') {
+          renderRadarFeed(allTrendingTokens, false);
+          const multSuffix = trendingTotalMultiplier > 0 ? ` (+${trendingTotalMultiplier}X)` : '';
+          const radarBadge = document.getElementById('radar-count');
+          if (radarBadge) {
+            radarBadge.textContent = `${allTrendingTokens.length} LIVE${multSuffix}`;
+            radarBadge.title = `Combined tracked peak multiple: ${trendingTotalMultiplier}X`;
           }
         }
-      } catch (err) {
-        console.error('Failed to load trending tokens:', err);
+        const marquee = document.getElementById('ticker-marquee');
+        if (marquee) {
+          const old = document.getElementById('ticker-total-mult');
+          if (old) old.remove();
+          if (trendingTotalMultiplier > 0) {
+            const span = document.createElement('span');
+            span.id = 'ticker-total-mult';
+            span.className = 'ticker-item';
+            const strong = document.createElement('b');
+            strong.textContent = '🚀 TOTAL TOP GAINERS: ';
+            const value = document.createElement('span');
+            value.className = 'badge-win';
+            value.textContent = `+${trendingTotalMultiplier}X`;
+            const note = document.createElement('i');
+            note.textContent = ` (combined tracked peak multiple: ${trendingTotalMultiplier}X)`;
+            span.append(strong, value, note);
+            marquee.prepend(span);
+          }
+        }
+      } catch (error) {
+        console.error('Failed to load trending tokens:', error);
+        if (currentRadarFilter === 'all') {
+          const feed = document.getElementById('radar-feed');
+          if (feed && !allTrendingTokens.length) feed.textContent = 'Could not load token data. Please refresh the page and try again.';
+          showToast('Could not load trending tokens. Please try again.');
+        }
       }
     }
 
     // Fetch list of flopped coins
     async function loadFlops() {
       try {
-        const res = await fetch('/api/flops');
-        const data = await res.json();
-        floppedTokens = data.tokens || [];
-        flopsTotalDrawdownMultiplier = data.totalDrawdownMultiplier || 0;
-        flopsTotalDrawdownPercent = data.totalDrawdownPercent || 0;
+        const response = await fetch('/api/flops', { headers: { Accept: 'application/json' } });
+        if (!response.ok) throw new Error(`Request failed (${response.status})`);
+        const data = await response.json();
+        if (!data || !Array.isArray(data.tokens)) throw new Error('The flops API returned an invalid response.');
+
+        floppedTokens = data.tokens;
+        flopsTotalDrawdownMultiplier = Number(data.totalDrawdownMultiplier) || 0;
+        flopsTotalDrawdownPercent = Number(data.totalDrawdownPercent) || 0;
         if (data.date) {
           const dateBadge = document.getElementById('radar-date-badge');
-          if (dateBadge) dateBadge.innerText = `(${data.date})`;
+          if (dateBadge) dateBadge.textContent = `(${data.date})`;
         }
         if (currentRadarFilter === 'flops') {
+          if (activeToken && !floppedTokens.some((token) => token?.tokenMint === activeToken.tokenMint)) {
+            activeToken = null;
+          }
           renderRadarFeed(floppedTokens, true);
           const flopSuffix = flopsTotalDrawdownMultiplier > 0 ? ` (-${flopsTotalDrawdownMultiplier}X)` : '';
           const radarBadge = document.getElementById('radar-count');
           if (radarBadge) {
-            radarBadge.innerText = `${floppedTokens.length} FLOPS${flopSuffix}`;
-            radarBadge.title = `All flop coins make a total drawdown of -${flopsTotalDrawdownMultiplier}X (-${flopsTotalDrawdownPercent}%)`;
+            radarBadge.textContent = `${floppedTokens.length} FLOPS${flopSuffix}`;
+            radarBadge.title = `Combined tracked drawdown: ${flopsTotalDrawdownMultiplier}X (${flopsTotalDrawdownPercent}%)`;
           }
         }
-      } catch (err) {
-        console.error('Failed to load flopped tokens:', err);
+      } catch (error) {
+        console.error('Failed to load flopped tokens:', error);
+        if (currentRadarFilter === 'flops') {
+          const feed = document.getElementById('radar-feed');
+          if (feed) feed.textContent = 'Could not load drawdown data. Please try again.';
+          showToast('Could not load daily flops. Please try again.');
+        }
       }
     }
 
     // Setup Server-Sent Events (SSE) for Real-Time Radar stream
     function initLiveEvents() {
       const evtSource = new EventSource('/api/events');
+      const parseEvent = (event) => {
+        try { return JSON.parse(event.data); }
+        catch (error) {
+          console.warn('Ignoring malformed live event payload:', error);
+          return null;
+        }
+      };
 
-      evtSource.addEventListener('NEW_TRENDING', (e) => {
-        const token = JSON.parse(e.data);
-        showToast(`🔥 <b>NEW EARLY TRENDING:</b> $${token.tokenSymbol} at ${formatUsd(token.marketCap)}!`);
+      evtSource.addEventListener('NEW_TRENDING', (event) => {
+        const token = parseEvent(event);
+        if (!token) return;
+        showToast(`🔥 New early trending token: ${String(token.tokenSymbol || 'TOKEN')} at ${formatUsd(token.marketCap)}`);
         loadTrending();
       });
 
-      evtSource.addEventListener('PRICE_PUMP', (e) => {
-        const pump = JSON.parse(e.data);
-        showToast(`📈 <b>PUMP MILESTONE:</b> $${pump.tokenSymbol} is up <b>${pump.multiplier >= 2 ? pump.multiplier + 'X' : pump.milestonePercent + '%'}</b>! 💸`);
+      evtSource.addEventListener('PRICE_PUMP', (event) => {
+        const pump = parseEvent(event);
+        if (!pump) return;
+        const move = Number(pump.multiplier) >= 2
+          ? `${pump.multiplier}X`
+          : `${pump.milestonePercent ?? '—'}%`;
+        showToast(`📈 Pump milestone: ${String(pump.tokenSymbol || 'TOKEN')} is up ${move}`);
       });
 
-      evtSource.addEventListener('PRICE_DIP', (e) => {
-        const dip = JSON.parse(e.data);
-        showToast(`📉 <b>PULLBACK:</b> $${dip.tokenSymbol} down -${dip.dropPercent}% 🩸`);
+      evtSource.addEventListener('PRICE_DIP', (event) => {
+        const dip = parseEvent(event);
+        if (!dip) return;
+        showToast(`📉 Pullback: ${String(dip.tokenSymbol || 'TOKEN')} down ${dip.dropPercent ?? '—'}%`);
       });
+
+      evtSource.onerror = () => {
+        console.warn('Terminal live event stream disconnected; EventSource will retry automatically.');
+      };
     }
 
-    document.getElementById('btn-copy-mint').addEventListener('click', () => {
-      if (!activeToken) return;
-      navigator.clipboard.writeText(activeToken.tokenMint);
-      showToast('📋 Copied Mint Address to clipboard!');
-    });
+    async function copyActiveMint() {
+      if (!activeToken?.tokenMint) {
+        showToast('Select a token before copying its mint address.');
+        return;
+      }
+
+      try {
+        if (navigator.clipboard?.writeText && window.isSecureContext) {
+          await navigator.clipboard.writeText(activeToken.tokenMint);
+        } else {
+          const temporaryInput = document.createElement('textarea');
+          temporaryInput.value = activeToken.tokenMint;
+          temporaryInput.setAttribute('readonly', '');
+          temporaryInput.style.position = 'fixed';
+          temporaryInput.style.opacity = '0';
+          document.body.appendChild(temporaryInput);
+          temporaryInput.select();
+          const copied = document.execCommand('copy');
+          temporaryInput.remove();
+          if (!copied) throw new Error('Clipboard permission unavailable');
+        }
+        showToast('📋 Mint address copied.');
+      } catch (error) {
+        console.error('Could not copy token mint:', error);
+        showToast('Copy failed. Select the mint address and copy it manually.');
+      }
+    }
+
+    const copyMintButton = document.getElementById('btn-copy-mint');
+    if (copyMintButton) copyMintButton.addEventListener('click', copyActiveMint);
 
     // Initialize
     loadTrending();
     initLiveEvents();
 
     // Check URL path /token/:mint
-    const path = window.location.pathname;
-    if (path.startsWith('/token/')) {
-      const mint = path.replace('/token/', '').trim();
-      fetch(`/api/token/${mint}`).then(r => r.json()).then(t => {
-        if (t && t.tokenMint) selectToken(t);
-      });
+    const tokenPathMatch = window.location.pathname.match(/^\/token\/([^/]+)\/?$/);
+    if (tokenPathMatch) {
+      let mint = '';
+      try { mint = decodeURIComponent(tokenPathMatch[1]); } catch {}
+      if (/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint)) {
+        fetch(`/api/token/${encodeURIComponent(mint)}`, { headers: { Accept: 'application/json' } })
+          .then((response) => {
+            if (!response.ok) throw new Error(`Token request failed (${response.status})`);
+            return response.json();
+          })
+          .then((token) => {
+            if (token?.tokenMint) selectToken(token);
+            else showToast('Token details were not found.');
+          })
+          .catch((error) => {
+            console.error('Failed to load linked token:', error);
+            showToast('Could not load that token. Please try again.');
+          });
+      } else {
+        showToast('The token address in this link is invalid.');
+      }
     }
   </script>
 </body>
