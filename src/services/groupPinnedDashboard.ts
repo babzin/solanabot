@@ -145,7 +145,7 @@ export async function buildPerformanceReportText(userId?: string): Promise<strin
     } catch {}
   }
 
-  const userStatus = userId ? '👤 <b>Account:</b> Monitoring and alerts only\\n\\n' : '';
+  const userStatus = userId ? '👤 <b>Account:</b> Monitoring and alerts only\n\n' : '';
 
   return [
     '📊 <b>COMMUNITY MONITORING REPORT</b>',
