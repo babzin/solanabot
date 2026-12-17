@@ -11,7 +11,6 @@ import { dispatchEarlyTrendingAlert, dispatchSnipeNotification, fetchUserSolBala
 import { analyzeTokenNarrative, evaluateSlmQualityGate } from './aiIntelligence.js';
 import { HolderDistributionItem, AiNarrativeScore, LearnedEvaluationResult, SlmEvaluationResult } from '../types/index.js';
 import { evaluateCandidateAgainstLearnedPatterns } from './lossLearner.js';
-import { processPaperTradeBuy } from './paperTrading.js';
 import { saveAlertedToken, updateTokenPriceAndMilestones } from './earlyTokenStore.js';
 
 export interface EarlyWhaleCandidate {
@@ -754,26 +753,6 @@ export async function runEarlyTrendingRadarCycle(): Promise<number> {
       broadcastNewTrending(candidate);
     } catch {}
 
-    // 3a. Autonomous $1,000 Real-Market Paper Trading Engine:
-    // ALWAYS executes immediately for every alerted coin, regardless of SLM GO or NO_GO!
-    try {
-      await processPaperTradeBuy({
-        tokenMint: candidate.tokenMint,
-        tokenSymbol: candidate.tokenSymbol,
-        tokenName: candidate.tokenName,
-        priceUsd: candidate.priceUsd,
-        marketCap: candidate.marketCap,
-        liquidityUsd: candidate.liquidityUsd,
-        dexUrl: candidate.dexUrl,
-        imageUrl: candidate.imageUrl,
-        aiScore: candidate.aiScore,
-        learnedRisk: candidate.learnedRisk,
-        slmVerdict: candidate.slmVerdict,
-      });
-    } catch (paperErr: any) {
-      console.warn('⚠️ Paper trading buy execution notice:', paperErr.message);
-    }
-
     // 3b. Mandatory SLM Quality Gate Real-Snipe Interception (Real Wallet SOL only)
     const isSlmBlocked = candidate.slmVerdict && candidate.slmVerdict.viabilitySignal === 'NO_GO';
     if (isSlmBlocked) {
@@ -944,26 +923,7 @@ export async function processSingleTrendingToken(
     broadcastNewTrending(candidate);
   } catch {}
 
-  // 5. Autonomous $1,000 Real-Market Paper Trading Engine
-  try {
-    await processPaperTradeBuy({
-      tokenMint: candidate.tokenMint,
-      tokenSymbol: candidate.tokenSymbol,
-      tokenName: candidate.tokenName,
-      priceUsd: candidate.priceUsd,
-      marketCap: candidate.marketCap,
-      liquidityUsd: candidate.liquidityUsd,
-      dexUrl: candidate.dexUrl,
-      imageUrl: candidate.imageUrl,
-      aiScore: candidate.aiScore,
-      learnedRisk: candidate.learnedRisk,
-      slmVerdict: candidate.slmVerdict,
-    });
-  } catch (paperErr: any) {
-    console.warn('Paper trading buy execution notice:', paperErr.message);
-  }
-
-  // 6. Multi-User Auto-Snipe Fan-Out (Real funded wallets)
+  // 5. Multi-User Auto-Snipe Fan-Out (Real funded wallets)
   const isSlmBlocked = candidate.slmVerdict && candidate.slmVerdict.viabilitySignal === 'NO_GO';
   if (!isSlmBlocked) {
     try {
