@@ -342,10 +342,6 @@ export async function terminalRoutes(fastify: FastifyInstance): Promise<void> {
     return reply.code(410).send({ success: false, enabled: false, error: 'Live trading is disabled. This service is for read-only monitoring and analysis.' });
   });
 
-  fastify.get('/api/positions', async (_request: FastifyRequest, reply: FastifyReply) => {
-    return reply.send({ enabled: false, message: 'Live positions are unavailable because live trading is disabled.', active: [], all: [] });
-  });
-
   /**
    * Adaptive Loss-Learning Feedback Engine Telemetry API
    */
