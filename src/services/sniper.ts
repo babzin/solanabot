@@ -59,7 +59,6 @@ export function sanitizeTradeSizeUsd(amount?: number | null): ValidTradeSizeUsd 
 
 export interface SnipeResult {
   success: boolean;
-  simulated: boolean;
   signature: string;
   solAmount: number;
   tokenAmount: number;
@@ -615,7 +614,7 @@ export async function executeUserSnipeTrade(
   priceUsd?: number
 ): Promise<SnipeResult> {
   if (!LIVE_TRANSACTIONS_ENABLED) {
-    return { success: false, simulated: false, signature: '', solAmount: 0, tokenAmount: 0, tokenMint, error: 'Live trading is disabled in this monitoring-only build.' };
+    return { success: false, signature: '', solAmount: 0, tokenAmount: 0, tokenMint, error: 'Live trading is disabled in this monitoring-only build.' };
   }
   const { userId, keypair } = userCtx;
   const lamports = Math.floor(solAmount * 1e9);
@@ -714,7 +713,6 @@ export async function executeUserSnipeTrade(
 
       return {
         success: true,
-        simulated: false,
         signature,
         solAmount,
         entryFeeSol,
@@ -727,9 +725,9 @@ export async function executeUserSnipeTrade(
       };
     }
 
-    return { success: false, simulated: false, signature: '', solAmount: 0, tokenAmount: 0, tokenMint, tokenSymbol, priceUsd, error: 'Live execution is unavailable; no simulated trade was created.' };
+    return { success: false, signature: '', solAmount: 0, tokenAmount: 0, tokenMint, tokenSymbol, priceUsd, error: 'Live execution is unavailable; no simulated trade was created.' };
   } catch (err: any) {
-    return { success: false, simulated: false, signature: '', solAmount: 0, tokenAmount: 0, tokenMint, tokenSymbol, priceUsd, error: `Live buy failed: ${err.message}` };
+    return { success: false, signature: '', solAmount: 0, tokenAmount: 0, tokenMint, tokenSymbol, priceUsd, error: `Live buy failed: ${err.message}` };
   }
 }
 
@@ -747,7 +745,7 @@ export async function executeUserSnipeSell(
   sellPercent: number = 100
 ): Promise<SnipeResult> {
   if (!LIVE_TRANSACTIONS_ENABLED) {
-    return { success: false, simulated: false, signature: '', solAmount: 0, tokenAmount: 0, tokenMint, error: 'Live trading is disabled in this monitoring-only build.' };
+    return { success: false, signature: '', solAmount: 0, tokenAmount: 0, tokenMint, error: 'Live trading is disabled in this monitoring-only build.' };
   }
   const userPref = await getUserPreferences(userId);
   let keypair: Keypair | null = null;
@@ -870,8 +868,7 @@ export async function executeUserSnipeSell(
 
           return {
             success: true,
-            simulated: false,
-            signature,
+                signature,
             solAmount: netSolReceived,
             grossSol: grossSolReceived,
             grossProfitSol: Number(grossProfitSol.toFixed(6)),
@@ -890,9 +887,9 @@ export async function executeUserSnipeSell(
       }
     }
 
-    return { success: false, simulated: false, signature: '', solAmount: 0, tokenAmount: 0, tokenMint, tokenSymbol, priceUsd, error: 'Live execution is unavailable; no simulated sell was created.' };
+    return { success: false, signature: '', solAmount: 0, tokenAmount: 0, tokenMint, tokenSymbol, priceUsd, error: 'Live execution is unavailable; no simulated sell was created.' };
   } catch (err: any) {
-    return { success: false, simulated: false, signature: '', solAmount: 0, tokenAmount: 0, tokenMint, tokenSymbol, priceUsd, error: `Live sell failed: ${err.message}` };
+    return { success: false, signature: '', solAmount: 0, tokenAmount: 0, tokenMint, tokenSymbol, priceUsd, error: `Live sell failed: ${err.message}` };
   }
 }
 
