@@ -1130,7 +1130,7 @@ export function initTelegramCommands(): void {
       '🛡️ <i>Monitoring and risk analysis only. No paper trades, wallet operations or live transaction execution.</i>',
       { parse_mode: 'HTML', disable_web_page_preview: true }
     );
-  });;
+  });
 
   // /learner or /memory or "🧠 Loss Learner"
   onTextCmd(/\/(?:learner|memory|lossanalytics)|🧠 Loss Learner|Loss Learner/i, async (msg) => {
