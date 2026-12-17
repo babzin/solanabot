@@ -491,7 +491,6 @@ ${flyingMoney}
       { text: '🔍 Solscan', url: `https://solscan.io/token/${pump.tokenMint}` },
     ],
     [
-    [
       { text: '💬 Open Private DM', url: `https://t.me/${botUser}` },
     ],
   ];
