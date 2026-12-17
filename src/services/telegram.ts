@@ -3460,7 +3460,7 @@ async function handlePositionsCommand(chatId: number | string, userId?: string):
     const all = getAllPositions();
 
     if (active.length === 0 && all.length === 0) {
-      await bot.sendMessage(chatId, '💼 <b>POSITIONS</b>\\n\\nℹ️ <i>No live positions are available. Paper trading has been removed and live execution is disabled.</i>', { parse_mode: 'HTML' });
+      await bot.sendMessage(chatId, '💼 <b>POSITIONS</b>\n\nℹ️ <i>No live positions are available. Paper trading has been removed and live execution is disabled.</i>', { parse_mode: 'HTML' });
       return;
     }
 
