@@ -1375,435 +1375,38 @@ export function initTelegramCommands(): void {
     }
   });
 
-  // /exitall, /closeall, /sellall, "🚨 Exit All Trades", or "Exit All"
-  onTextCmd(/\/exitall|\/closeall|\/sellall|🚨 Exit All Trades|Exit All Trades|🚨 Exit All|Exit All/i, async (msg) => {
+  // Exit command support is retained for the live sniper module only.
+  onTextCmd(/\\/exitall|\\/closeall|\\/sellall|🚨 Exit All Trades|Exit All Trades|🚨 Exit All|Exit All/i, async (msg) => {
     try {
-      const { exitAllPaperPositions } = await import('./paperTrading.js');
-      const { exitAllSnipedPositions } = await import('./sniper.js');
-      const paperExit = await exitAllPaperPositions('MANUAL_EXIT_ALL');
-      const snipeExit = await exitAllSnipedPositions();
-
-      let exitMsg = `🚨 <b>ALL TRADES EXITED</b>\n\n`;
-      const totalCount = paperExit.count + snipeExit.count;
-      if (totalCount > 0) {
-        const totalProfitable = paperExit.profitableCount + snipeExit.profitableCount;
-        const totalLosing = paperExit.losingCount + snipeExit.losingCount;
-
-        exitMsg += `• <b>Total Closed:</b> <b>${totalCount} trade(s)</b>\n`;
-        exitMsg += `• <b>Profitable Exits:</b> <b>${totalProfitable}</b> (15% profit fee applied)\n`;
-        if (paperExit.totalProfitFeesUsd > 0) {
-          exitMsg += `  └ <i>Model Profit Fees: -$${paperExit.totalProfitFeesUsd.toFixed(2)} USD</i>\n`;
-        }
-        if (snipeExit.totalProfitFeeSol > 0) {
-          exitMsg += `  └ <i>Live Profit Fees: -${snipeExit.totalProfitFeeSol.toFixed(4)} SOL</i>\n`;
-        }
-        exitMsg += `• <b>Losing Exits:</b> <b>${totalLosing}</b> (0% fee charged; 1% entry fee only)\n\n`;
-
-        if (paperExit.totalReturnedUsd > 0) {
-          exitMsg += `💰 <b>Returned to Cash:</b> <b>+$${paperExit.totalReturnedUsd.toFixed(2)} USD</b>\n`;
-        }
-        if (snipeExit.totalSol > 0) {
-          exitMsg += `💰 <b>Returned SOL:</b> <b>+${snipeExit.totalSol.toFixed(3)} SOL</b>\n`;
-        }
-        exitMsg += `💼 <b>Liquid Cash:</b> <code>$${paperExit.newLiquidCashUsd.toFixed(2)} USD</code>`;
-      } else {
-        exitMsg += `ℹ️ <i>No open trades. Cash balance: $${paperExit.newLiquidCashUsd.toFixed(2)} USD</i>`;
-      }
-
-      await bot.sendMessage(msg.chat.id, exitMsg, {
-        parse_mode: 'HTML',
-        reply_markup: {
-          inline_keyboard: [
-            [
-              { text: '💼 View Portfolio', callback_data: 'cmd_positions' },
-              { text: '🏆 Top Gainers', callback_data: 'cmd_top' },
-            ],
-          ],
-        },
-      });
+      const result = await exitAllSnipedPositions();
+      await bot.sendMessage(msg.chat.id, result.count > 0
+        ? `🚨 <b>Live exit requests processed:</b> ${result.count}\\nReturned: ${result.totalSol.toFixed(3)} SOL`
+        : 'ℹ️ <i>No live positions found. Paper trading has been removed.</i>',
+        { parse_mode: 'HTML' });
     } catch (err: any) {
-      await bot.sendMessage(msg.chat.id, `⚠️ Exit error: ${err.message}`);
+      await bot.sendMessage(msg.chat.id, `⚠️ Exit error: ${escapeHtml(err.message)}`);
     }
   });
 
-  // /exit, /close, /sell <mint or ticker>
-  onTextCmd(/\/exit(?:\s+(.+))?|\/close(?:\s+(.+))?|\/sell(?:\s+(.+))?/i, async (msg, match) => {
+  // Manual exit command targets live sniper positions only.
+  onTextCmd(/\\/exit(?:\\s+(.+))?|\\/close(?:\\s+(.+))?|\\/sell(?:\\s+(.+))?/i, async (msg, match) => {
     const query = (match?.[1] || match?.[2] || match?.[3])?.trim();
     if (!query) {
-      await bot.sendMessage(
-        msg.chat.id,
-        `🚨 <b>Exit Trade</b>\nUsage: <code>/exit &lt;mint or $SYM&gt;</code> or <code>/exitall</code>`,
-        { parse_mode: 'HTML' }
-      );
+      await bot.sendMessage(msg.chat.id, 'Usage: /exit <mint or ticker>. Paper positions no longer exist.');
       return;
     }
-
-    if (/^all$/i.test(query)) {
-      try {
-        const { exitAllPaperPositions } = await import('./paperTrading.js');
-        const { exitAllSnipedPositions } = await import('./sniper.js');
-        const paperExit = await exitAllPaperPositions('MANUAL_EXIT_ALL');
-        const snipeExit = await exitAllSnipedPositions();
-
-        let exitMsg = `🚨 <b>ALL TRADES EXITED</b>\n\n`;
-        const totalCount = paperExit.count + snipeExit.count;
-        if (totalCount > 0) {
-          const totalProfitable = paperExit.profitableCount + snipeExit.profitableCount;
-          const totalLosing = paperExit.losingCount + snipeExit.losingCount;
-          exitMsg += `• <b>Total Closed:</b> <b>${totalCount} trade(s)</b>\n`;
-          exitMsg += `• <b>Profitable Exits:</b> <b>${totalProfitable}</b> (15% profit fee applied)\n`;
-          exitMsg += `• <b>Losing Exits:</b> <b>${totalLosing}</b> (0% fee charged; 1% entry fee only)\n`;
-          if (paperExit.totalReturnedUsd > 0) {
-            exitMsg += `• <b>Returned to Cash:</b> <b>+$${paperExit.totalReturnedUsd.toFixed(2)} USD</b>\n`;
-          }
-          if (snipeExit.totalSol > 0) {
-            exitMsg += `• <b>Returned SOL:</b> <b>+${snipeExit.totalSol.toFixed(3)} SOL</b>\n`;
-          }
-          exitMsg += `💼 <b>Liquid Cash:</b> <code>$${paperExit.newLiquidCashUsd.toFixed(2)} USD</code>`;
-        } else {
-          exitMsg += `ℹ️ <i>No open trades. Cash balance: $${paperExit.newLiquidCashUsd.toFixed(2)} USD</i>`;
-        }
-
-        await bot.sendMessage(
-          msg.chat.id,
-          exitMsg,
-          { parse_mode: 'HTML' }
-        );
-      } catch (err: any) {
-        await bot.sendMessage(msg.chat.id, `⚠️ Exit all error: ${err.message}`);
-      }
-      return;
-    }
-
     try {
-      const { exitPaperPosition } = await import('./paperTrading.js');
-      const { exitSnipedPosition } = await import('./sniper.js');
-      const paperRes = await exitPaperPosition(query);
-      const snipeRes = await exitSnipedPosition(query);
-
-      let replyMsg = `🚨 <b>TRADE EXITED</b>\n`;
-      if (paperRes.success) {
-        replyMsg += `• Token: <b>$${escapeHtml(paperRes.tokenSymbol)}</b>\n`;
-        replyMsg += `• Returned to Cash: <b>+$${paperRes.netReturnUsd.toFixed(2)} USD</b>\n`;
-        replyMsg += `💼 <b>Liquid Cash:</b> <code>$${paperRes.newLiquidCashUsd.toFixed(2)} USD</code>`;
-      } else if (snipeRes.success) {
-        replyMsg += `• Token: <b>$${escapeHtml(snipeRes.tokenSymbol || query)}</b>\n`;
-        replyMsg += `• Returned: <b>+${snipeRes.solAmount.toFixed(3)} SOL</b>`;
-      } else {
-        replyMsg += `⚠️ <i>No active trade found for "${escapeHtml(query)}"</i>`;
-      }
-
-      await bot.sendMessage(msg.chat.id, replyMsg, {
-        parse_mode: 'HTML',
-        reply_markup: {
-          inline_keyboard: [
-            [
-              { text: '💼 View Portfolio', callback_data: 'cmd_positions' },
-              { text: '💼 My Positions', callback_data: 'cmd_positions' },
-            ],
-          ],
-        },
-      });
+      const result = /^all$/i.test(query)
+        ? await exitAllSnipedPositions()
+        : await exitSnipedPosition(query);
+      const success = 'success' in result ? result.success : result.count > 0;
+      await bot.sendMessage(msg.chat.id, success
+        ? '🚨 <b>Live exit request processed.</b>'
+        : 'ℹ️ <i>No live position found. Paper trading has been removed.</i>',
+        { parse_mode: 'HTML' });
     } catch (err: any) {
-      await bot.sendMessage(msg.chat.id, `⚠️ Exit error: ${err.message}`);
+      await bot.sendMessage(msg.chat.id, `⚠️ Exit error: ${escapeHtml(err.message)}`);
     }
-  });
-
-  // /daily or /early or "💎 Daily Coins" button
-  onTextCmd(/💎 Daily Coins|\/daily|\/early|Daily Coin/i, async (msg) => {
-    await handleEarlyTrendingCommand(msg.chat.id);
-  });
-
-  // /top or /profits or "🏆 Top Gainers" button
-  onTextCmd(/🏆 Top Gainers|\/top|\/profits|\/leaderboard|Top Early Trending|Top Gainer|Hall of Fame|^top gainers?$|^top$/i, async (msg) => {
-    await handleTopCommand(msg.chat.id);
-  });
-
-  // /flops or /bad or "📉 Daily Flops" button
-  onTextCmd(/📉 Daily Flops|\/flops|\/bad|\/flopped|\/dips|Bad Coin|Daily Flop|^daily flops?$|^flops?$/i, async (msg) => {
-    await handleDailyFlopsCommand(msg.chat.id);
-  });
-
-  // /weekly or /week or "🗓️ Weekly Report"
-  onTextCmd(/🗓️ Weekly Report|\/weekly|\/week|Weekly Report|Weekly Recap|^weekly report$|^weekly recap$|^weekly$/i, async (msg) => {
-    await handleWeeklyReportCommand(msg.chat.id);
-  });
-
-  // /ask or "🤖 AI Co-Pilot"
-  onTextCmd(/🤖 AI Co-Pilot|\/ask(?:\s+(.+))?/i, async (msg, match) => {
-    const question = match?.[1]?.trim();
-    if (!question) {
-      await bot.sendMessage(
-        msg.chat.id,
-        `🤖 <b>AI Trading Co-Pilot</b> 🧠\n\n` +
-          `Ask me anything about today's signals, market trends, or token behavior!\n\n` +
-          `<b>Examples:</b>\n` +
-          `• <code>/ask which coins made the most today?</code>\n` +
-          `• <code>/ask why did our tokens flop?</code>\n` +
-          `• <code>/ask what is the current hottest meta?</code>\n` +
-          `• <code>/audit &lt;mintAddress&gt;</code> to analyze any token address!`,
-        {
-          parse_mode: 'HTML',
-          reply_markup: {
-            inline_keyboard: [
-              [
-                { text: '🏆 Top Gainers', callback_data: 'cmd_top' },
-                { text: '📉 Daily Flops', callback_data: 'cmd_flops' },
-              ],
-              [{ text: '🗓️ Weekly Report', callback_data: 'cmd_weekly' }],
-            ],
-          },
-        }
-      );
-      return;
-    }
-
-    const waitMsg = await bot.sendMessage(msg.chat.id, '⚡ <i>Checking market &amp; on-chain data...</i>', { parse_mode: 'HTML' });
-    try {
-      const { askTradingCoPilot } = await import('./aiIntelligence.js');
-      const answer = await askTradingCoPilot(question);
-      try {
-        await bot.editMessageText(answer, {
-          chat_id: msg.chat.id,
-          message_id: waitMsg.message_id,
-          parse_mode: 'HTML',
-          disable_web_page_preview: true,
-        });
-      } catch {
-        await bot.editMessageText(answer.replace(/<[^>]+>/g, ''), {
-          chat_id: msg.chat.id,
-          message_id: waitMsg.message_id,
-          disable_web_page_preview: true,
-        });
-      }
-    } catch (err: any) {
-      await bot.sendMessage(msg.chat.id, `⚠️ <i>Co-Pilot notice: ${err.message}</i>`, { parse_mode: 'HTML' });
-    }
-  });
-
-  // /audit <mint or ticker>
-  onTextCmd(/\/audit(?:\s+(.+))?/i, async (msg, match) => {
-    const query = match?.[1]?.trim();
-    if (!query) {
-      await bot.sendMessage(
-        msg.chat.id,
-        'ℹ️ <i>Please provide a token mint or ticker symbol:\n<code>/audit &lt;mintAddress or $TICKER&gt;</code>\n\nExamples:\n• <code>/audit BONK</code>\n• <code>/audit $NPC</code>\n• <code>/audit 7GUnr7krtQhJwd6ASY2VUprd9t4c64zcgCsjdmZepump</code></i>',
-        { parse_mode: 'HTML' }
-      );
-      return;
-    }
-
-    const waitMsg = await bot.sendMessage(msg.chat.id, `🔍 <i>Running AI & On-Chain Audit for <code>${escapeHtml(query)}</code>...</i>`, { parse_mode: 'HTML' });
-    try {
-      const { lookupTokenAnalytics, renderTokenAnalyticsCard } = await import('./aiIntelligence.js');
-      const audit = await lookupTokenAnalytics(query);
-
-      if (!audit) {
-        await bot.editMessageText(
-          `⚠️ <i>Could not find an active Solana liquidity pool for "<b>${escapeHtml(query)}</b>" on DexScreener or radar. Check the spelling or provide the raw mint address.</i>`,
-          {
-            chat_id: msg.chat.id,
-            message_id: waitMsg.message_id,
-            parse_mode: 'HTML',
-          }
-        );
-        return;
-      }
-
-      const auditCard = renderTokenAnalyticsCard(audit);
-
-      await bot.editMessageText(auditCard, {
-        chat_id: msg.chat.id,
-        message_id: waitMsg.message_id,
-        parse_mode: 'HTML',
-        disable_web_page_preview: true,
-        reply_markup: {
-          inline_keyboard: [
-            [
-              { text: `📊 Chart $${audit.symbol}`, url: audit.dexUrl || `https://dexscreener.com/solana/${audit.mint}` },
-              { text: '🔍 Solscan', url: `https://solscan.io/token/${audit.mint}` },
-            ],
-            [
-              { text: '⚡ Snipe 0.1 SOL', callback_data: `snipe_quick_0.1_${audit.mint}` },
-              { text: '⚡ Snipe 0.5 SOL', callback_data: `snipe_quick_0.5_${audit.mint}` },
-            ],
-            [
-              { text: '🏆 Top Gainers', callback_data: 'cmd_top' },
-            ],
-          ],
-        },
-      });
-    } catch (err: any) {
-      await bot.sendMessage(msg.chat.id, `⚠️ <i>Audit error: ${err.message}</i>`, { parse_mode: 'HTML' });
-    }
-  });
-
-  // /slm or /gate <mint or ticker>
-  onTextCmd(/\/slm(?:\s+(.+))?|\/gate(?:\s+(.+))?/i, async (msg, match) => {
-    const query = (match?.[1] || match?.[2])?.trim();
-    if (!query) {
-      await bot.sendMessage(
-        msg.chat.id,
-        '🛡️ <b>SLM Quality Gate Meme Coin Evaluator</b>\n\n' +
-          '<i>Autonomous community sentiment, bot-raid filtering &amp; velocity validation ($0.00 cost)</i>\n\n' +
-          '<b>Usage:</b>\n<code>/slm &lt;mintAddress or $TICKER&gt;</code>\n\n' +
-          '<b>Examples:</b>\n' +
-          '• <code>/slm BONK</code>\n' +
-          '• <code>/slm $WIF</code>\n' +
-          '• <code>/slm 7GUnr7krtQhJwd6ASY2VUprd9t4c64zcgCsjdmZepump</code>',
-        { parse_mode: 'HTML' }
-      );
-      return;
-    }
-
-    const waitMsg = await bot.sendMessage(
-      msg.chat.id,
-      `🛡️ <i>Evaluating community sentiment, TG public previews, and on-chain velocity for <code>${escapeHtml(query)}</code>...</i>`,
-      { parse_mode: 'HTML' }
-    );
-
-    try {
-      const { lookupTokenAnalytics, evaluateSlmQualityGate } = await import('./aiIntelligence.js');
-      const audit = await lookupTokenAnalytics(query);
-
-      if (!audit) {
-        await bot.editMessageText(
-          `⚠️ <i>Could not find an active liquidity pool for "<b>${escapeHtml(query)}</b>". Provide the raw mint address.</i>`,
-          {
-            chat_id: msg.chat.id,
-            message_id: waitMsg.message_id,
-            parse_mode: 'HTML',
-          }
-        );
-        return;
-      }
-
-      const m = audit.onChainMetrics;
-      const vol1h = Math.round((audit.volume24h || 24000) / 24);
-      const verdict = await evaluateSlmQualityGate({
-        tokenSymbol: audit.symbol,
-        tokenName: audit.name || audit.symbol,
-        tokenMint: audit.mint,
-        ageMinutes: m?.ageMinutes || 5,
-        marketCap: m?.marketCapUsd || 50000,
-        liquidityUsd: m?.liquidityUsd || 15000,
-        volume1h: vol1h,
-        volume5m: Math.round(vol1h / 12),
-        buySellRatio: audit.buyPressureRatio || 1.5,
-        buys5m: 15,
-        sells5m: 10,
-        holderCount: 300,
-        devHoldingPct: m?.devHoldingPct ?? 0,
-        devSoldPct: m?.devHoldingPct === 0 ? 100 : 0,
-        twitterUrl: audit.webNarrative?.twitterUrl,
-        telegramUrl: audit.webNarrative?.telegramUrl,
-        websiteUrl: audit.webNarrative?.websiteUrl,
-        websiteTextSnippet: audit.webNarrative?.websiteTextSnippet,
-      });
-
-      const isGo = verdict.viabilitySignal === 'GO';
-      const signalBadge = isGo ? '🟢 <b>CONFIRMED (GO)</b>' : '🔴 <b>BLOCKED (NO_GO)</b>';
-      const targets = Array.isArray(verdict.recommendedMultiples) && verdict.recommendedMultiples.length > 0
-        ? verdict.recommendedMultiples.map((m: number) => `${m}X`).join(' • ')
-        : '2X • 4X • 7X';
-      const flagsText = verdict.riskFlags.length > 0
-        ? verdict.riskFlags.map((f: string) => `• ⚠️ ${escapeHtml(f)}`).join('\n')
-        : '• ✅ <i>No dev dump, bot raid, or manipulation flags detected</i>';
-
-      const card = `
-🛡️ <b>SLM Quality Gate:</b> <b>$${escapeHtml(audit.symbol)}</b>
-<i>Autonomous Community Sentiment &amp; Narrative Gatekeeper</i>
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-🚦 <b>Viability Signal:</b> ${signalBadge}
-🔥 <b>Organic Hype Score:</b> <code>${verdict.organicHypeScore}/10</code> (bot raid filter)
-🧠 <b>Narrative Strength:</b> <code>${verdict.narrativeStrength}/10</code>
-🌊 <b>Volume Velocity:</b> <code>${verdict.volumeVelocityAlignment}/10</code>
-
-🎯 <b>Ladder TP Targets:</b> <code>${targets}</code>
-🛡️ <b>Moonbag Trailing Stop:</b> <code>-${verdict.trailingStopLossPct}%</code>
-
-💬 <b>Telegram Preview:</b> ${verdict.telegramAnalyzed ? '✅ Analyzed (Web Preview)' : '⚠️ None found'}
-🐦 <b>Twitter Handle:</b> ${verdict.twitterAnalyzed ? '✅ Verified Profile' : '⚠️ None found'}
-
-⚖️ <b>SLM Analytical Thesis:</b>
-<i>${escapeHtml(verdict.justificationSummary)}</i>
-
-🚩 <b>Guardrail Flags:</b>
-${flagsText}
-      `.trim();
-
-      await bot.editMessageText(card, {
-        chat_id: msg.chat.id,
-        message_id: waitMsg.message_id,
-        parse_mode: 'HTML',
-        disable_web_page_preview: true,
-        reply_markup: {
-          inline_keyboard: [
-            [
-              { text: `📊 Chart $${audit.symbol}`, url: audit.dexUrl || `https://dexscreener.com/solana/${audit.mint}` },
-              { text: '🔍 Solscan', url: `https://solscan.io/token/${audit.mint}` },
-            ],
-            [
-              { text: '⚡ Snipe 0.1 SOL', callback_data: `snipe_quick_0.1_${audit.mint}` },
-              { text: '⚡ Snipe 0.5 SOL', callback_data: `snipe_quick_0.5_${audit.mint}` },
-            ],
-          ],
-        },
-      });
-    } catch (err: any) {
-      await bot.sendMessage(msg.chat.id, `⚠️ <i>SLM Gatekeeper notice: ${err.message}</i>`, { parse_mode: 'HTML' });
-    }
-  });
-
-  // /predict or /gems or /recommend
-  onTextCmd(/\/predict|\/gems|\/recommend/i, async (msg) => {
-    const waitMsg = await bot.sendMessage(msg.chat.id, '🎯 <i>Analyzing live on-chain momentum, buy pressure & radar breakout signals...</i>', { parse_mode: 'HTML' });
-    try {
-      const { predictTopGemsToBuy } = await import('./aiIntelligence.js');
-      const { text, tokens } = await predictTopGemsToBuy();
-
-      const inlineKeyboard: any[] = [];
-      for (const t of tokens) {
-        inlineKeyboard.push([
-          { text: `📊 Chart $${t.tokenSymbol}`, url: `https://dexscreener.com/solana/${t.tokenMint}` },
-          { text: `⚡ Snipe $${t.tokenSymbol} (0.1 SOL)`, callback_data: `snipe_quick_0.1_${t.tokenMint}` },
-        ]);
-      }
-      inlineKeyboard.push([
-        { text: '🔄 Refresh Predictions', callback_data: 'cmd_predict' },
-        { text: '🏆 Top Gainers', callback_data: 'cmd_top' },
-      ]);
-
-      await bot.editMessageText(text, {
-        chat_id: msg.chat.id,
-        message_id: waitMsg.message_id,
-        parse_mode: 'HTML',
-        disable_web_page_preview: true,
-        reply_markup: { inline_keyboard: inlineKeyboard },
-      });
-    } catch (err: any) {
-      await bot.sendMessage(msg.chat.id, `⚠️ <i>Prediction error: ${err.message}</i>`, { parse_mode: 'HTML' });
-    }
-  });
-
-  // /buy or /submit or /trade <mint or ticker>
-  onTextCmd(/\/buy(?:\s+(.+))?|\/submit(?:\s+(.+))?|\/trade(?:\s+(.+))?/i, async (msg, match) => {
-    const query = (match?.[1] || match?.[2] || match?.[3])?.trim();
-    if (!query) {
-      await bot.sendMessage(
-        msg.chat.id,
-        `⚡ <b>Instant Token Audit & Buy</b> 🪙\n\n` +
-          `Submit any Solana token to audit and trade it immediately:\n` +
-          `<code>/buy &lt;mintAddress or $TICKER&gt;</code>\n\n` +
-          `<b>Examples:</b>\n` +
-          `• <code>/buy 7GUnr7krtQhJwd6ASY2VUprd9t4c64zcgCsjdmZepump</code>\n` +
-          `• <code>/buy BONK</code>\n\n` +
-          `<i>Tip: You can also simply paste any Solana contract address directly into this chat!</i>`,
-        { parse_mode: 'HTML' }
-      );
-      return;
-    }
-    await handleUserSubmittedToken(msg.chat.id, query);
   });
 
   // /milestones or "📈 Price Milestones" button
@@ -2995,81 +2598,18 @@ ${flagsText}
           }
         }
       } else if (data === 'cmd_exit_all') {
-        await bot.sendMessage(chatId, '⏳ <i>Liquidating all active trades & returning money to account...</i>', { parse_mode: 'HTML' });
-        const { exitAllPaperPositions } = await import('./paperTrading.js');
-        const { exitAllSnipedPositions } = await import('./sniper.js');
-        const paperExit = await exitAllPaperPositions('MANUAL_EXIT_ALL');
-        const snipeExit = await exitAllSnipedPositions();
-
-        let exitMsg = `🚨 <b>ALL TRADES EXITED</b>\n\n`;
-        const totalCount = paperExit.count + snipeExit.count;
-        if (totalCount > 0) {
-          const totalProfitable = paperExit.profitableCount + snipeExit.profitableCount;
-          const totalLosing = paperExit.losingCount + snipeExit.losingCount;
-
-          exitMsg += `• <b>Total Closed:</b> <b>${totalCount} trade(s)</b>\n`;
-          exitMsg += `• <b>Profitable Exits:</b> <b>${totalProfitable}</b> (15% profit fee applied)\n`;
-          if (paperExit.totalProfitFeesUsd > 0) {
-            exitMsg += `  └ <i>Model Profit Fees: -$${paperExit.totalProfitFeesUsd.toFixed(2)} USD</i>\n`;
-          }
-          if (snipeExit.totalProfitFeeSol > 0) {
-            exitMsg += `  └ <i>Live Profit Fees: -${snipeExit.totalProfitFeeSol.toFixed(4)} SOL</i>\n`;
-          }
-          exitMsg += `• <b>Losing Exits:</b> <b>${totalLosing}</b> (0% fee charged; 1% entry fee only)\n\n`;
-
-          if (paperExit.totalReturnedUsd > 0) {
-            exitMsg += `💰 <b>Returned to Cash:</b> <b>+$${paperExit.totalReturnedUsd.toFixed(2)} USD</b>\n`;
-          }
-          if (snipeExit.totalSol > 0) {
-            exitMsg += `💰 <b>Returned SOL:</b> <b>+${snipeExit.totalSol.toFixed(3)} SOL</b>\n`;
-          }
-          exitMsg += `💼 <b>Liquid Cash:</b> <code>$${paperExit.newLiquidCashUsd.toFixed(2)} USD</code>`;
-        } else {
-          exitMsg += `ℹ️ <i>No open trades. Cash balance: $${paperExit.newLiquidCashUsd.toFixed(2)} USD</i>`;
-        }
-
-        await bot.sendMessage(chatId, exitMsg, {
-          parse_mode: 'HTML',
-          reply_markup: {
-            inline_keyboard: [
-              [
-                { text: '💼 View Portfolio', callback_data: 'cmd_positions' },
-                { text: '🏆 Top Gainers', callback_data: 'cmd_top' },
-              ],
-            ],
-          },
-        });
+        const result = await exitAllSnipedPositions();
+        await bot.sendMessage(chatId, result.count > 0
+          ? `🚨 <b>Live exit requests processed:</b> ${result.count}\\nReturned: ${result.totalSol.toFixed(3)} SOL`
+          : 'ℹ️ <i>No live positions found. Paper trading has been removed.</i>',
+          { parse_mode: 'HTML' });
       } else if (data?.startsWith('cmd_exit_single_')) {
         const target = data.replace('cmd_exit_single_', '');
-        await bot.sendMessage(chatId, `⏳ <i>Exiting trade <code>${target}</code>...</i>`, { parse_mode: 'HTML' });
-        const { exitPaperPosition } = await import('./paperTrading.js');
-        const { exitSnipedPosition } = await import('./sniper.js');
-        const paperRes = await exitPaperPosition(target);
-        const snipeRes = await exitSnipedPosition(target);
-
-        let replyMsg = `🚨 <b>TRADE EXITED</b>\n`;
-        if (paperRes.success) {
-          replyMsg += `• Token: <b>$${escapeHtml(paperRes.tokenSymbol)}</b>\n`;
-          replyMsg += `• Returned to Cash: <b>+$${paperRes.netReturnUsd.toFixed(2)} USD</b>\n`;
-          replyMsg += `💼 <b>Liquid Cash:</b> <code>$${paperRes.newLiquidCashUsd.toFixed(2)} USD</code>`;
-        } else if (snipeRes.success) {
-          replyMsg += `• Token: <b>$${escapeHtml(snipeRes.tokenSymbol || target)}</b>\n`;
-          replyMsg += `• Returned: <b>+${snipeRes.solAmount.toFixed(3)} SOL</b>`;
-        } else {
-          replyMsg += `⚠️ <i>No active trade found for "${escapeHtml(target)}"</i>`;
-        }
-
-        await bot.sendMessage(chatId, replyMsg, {
-          parse_mode: 'HTML',
-          reply_markup: {
-            inline_keyboard: [
-              [
-                { text: '💼 View Portfolio', callback_data: 'cmd_positions' },
-                { text: '💼 My Positions', callback_data: 'cmd_positions' },
-              ],
-            ],
-          },
-        });
+        const result = await exitSnipedPosition(target);
+        await bot.sendMessage(chatId, result.success
+          ? '🚨 <b>Live exit request processed.</b>'
+          : 'ℹ️ <i>No live position found. Paper trading has been removed.</i>',
+          { parse_mode: 'HTML' });
       } else if (data === 'cmd_admin_analytics') {
         adminAwaitingWalletInput.delete(userId);
         const isAdmin = await isGroupAdminOrOwner(chatId, userId);
