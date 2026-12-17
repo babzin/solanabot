@@ -1033,6 +1033,9 @@
       if (filter === 'flops') {
         loadFlops();
       } else {
+        if (activeToken && !allTrendingTokens.some((token) => token?.tokenMint === activeToken.tokenMint)) {
+          activeToken = null;
+        }
         renderRadarFeed(allTrendingTokens, false);
         const multSuffix = trendingTotalMultiplier > 0 ? ` (+${trendingTotalMultiplier}X)` : '';
         const radarBadge = document.getElementById('radar-count');
@@ -1225,6 +1228,9 @@
           if (dateBadge) dateBadge.textContent = `(${data.date})`;
         }
         if (currentRadarFilter === 'flops') {
+          if (activeToken && !floppedTokens.some((token) => token?.tokenMint === activeToken.tokenMint)) {
+            activeToken = null;
+          }
           renderRadarFeed(floppedTokens, true);
           const flopSuffix = flopsTotalDrawdownMultiplier > 0 ? ` (-${flopsTotalDrawdownMultiplier}X)` : '';
           const radarBadge = document.getElementById('radar-count');
