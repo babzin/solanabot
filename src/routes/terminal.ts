@@ -286,12 +286,11 @@ export async function terminalRoutes(fastify: FastifyInstance): Promise<void> {
   /**
    * Weekly Cumulative Performance & PnL API
    */
-  fastify.get('/api/stats/weekly', async (request: FastifyRequest<{ Querystring: { offset?: string; tradeSol?: string } }>, reply: FastifyReply) => {
+  fastify.get('/api/stats/weekly', async (request: FastifyRequest<{ Querystring: { offset?: string } }>, reply: FastifyReply) => {
     try {
       const offset = parseInt(request.query?.offset || '0', 10) || 0;
-      const tradeSol = parseFloat(request.query?.tradeSol || '0.1') || 0.1;
       const { calculateWeeklyStats } = await import('../services/weeklyReport.js');
-      const stats = await calculateWeeklyStats(offset, tradeSol);
+      const stats = await calculateWeeklyStats(offset);
       if (!stats || stats.totalSignals === 0) {
         return reply.send({ message: 'No report found', totalSignals: 0, stats: null });
       }
