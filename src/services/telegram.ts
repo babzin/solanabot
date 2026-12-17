@@ -2,12 +2,6 @@ import TelegramBot from 'node-telegram-bot-api';
 import { env } from '../config/env.js';
 import { prisma } from './db.js';
 import {
-  getActivePositions,
-  getAllPositions,
-  getUserActivePositions,
-  SnipedPosition,
-  exitSnipedPosition,
-  exitAllSnipedPositions,
 } from './sniper.js';
 import { isValidPrivateKey } from './encryption.js';
 import {
@@ -968,38 +962,14 @@ export function initTelegramCommands(): void {
     }
   });
 
-  // Exit command support is retained for the live sniper module only.
-  onTextCmd(/\/exitall|\/closeall|\/sellall|🚨 Exit All Trades|Exit All Trades|🚨 Exit All|Exit All/i, async (msg) => {
-    try {
-      const result = await exitAllSnipedPositions();
-      await bot.sendMessage(msg.chat.id, result.count > 0
-        ? `🚨 <b>Live exit requests processed:</b> ${result.count}\\nReturned: ${result.totalSol.toFixed(3)} SOL`
-        : 'ℹ️ <i>No live positions found. Paper trading has been removed.</i>',
-        { parse_mode: 'HTML' });
-    } catch (err: any) {
-      await bot.sendMessage(msg.chat.id, `⚠️ Exit error: ${escapeHtml(err.message)}`);
-    }
+  // Legacy exit-all command now returns a monitoring-only notice.
+  onTextCmd(/\\/exitall|\\/closeall|\\/sellall|🚨 Exit All Trades|Exit All Trades|🚨 Exit All|Exit All/i, async (msg) => {
+    await bot.sendMessage(msg.chat.id, 'Trade exits are disabled in this monitoring-only build. No transaction was submitted.', { parse_mode: 'HTML' });
   });
 
-  // Manual exit command targets live sniper positions only.
-  onTextCmd(/\/exit(?:\s+(.+))?|\/close(?:\s+(.+))?|\/sell(?:\s+(.+))?/i, async (msg, match) => {
-    const query = (match?.[1] || match?.[2] || match?.[3])?.trim();
-    if (!query) {
-      await bot.sendMessage(msg.chat.id, 'Usage: /exit <mint or ticker>. Paper positions no longer exist.');
-      return;
-    }
-    try {
-      const result = /^all$/i.test(query)
-        ? await exitAllSnipedPositions()
-        : await exitSnipedPosition(query);
-      const success = 'success' in result ? result.success : result.count > 0;
-      await bot.sendMessage(msg.chat.id, success
-        ? '🚨 <b>Live exit request processed.</b>'
-        : 'ℹ️ <i>No live position found. Paper trading has been removed.</i>',
-        { parse_mode: 'HTML' });
-    } catch (err: any) {
-      await bot.sendMessage(msg.chat.id, `⚠️ Exit error: ${escapeHtml(err.message)}`);
-    }
+  // Legacy individual exit command is disabled.
+  onTextCmd(/\\/exit(?:\\s+(.+))?|\\/close(?:\\s+(.+))?|\\/sell(?:\\s+(.+))?/i, async (msg) => {
+    await bot.sendMessage(msg.chat.id, 'Trade exits are disabled in this monitoring-only build. No transaction was submitted.', { parse_mode: 'HTML' });
   });
 
   // /milestones or "📈 Price Milestones" button
@@ -1685,19 +1655,8 @@ export function initTelegramCommands(): void {
         await bot.sendMessage(chatId, 'Auto-Snipe is disabled in this monitoring-only build. No transaction or simulated trade will be created.');
       } else if (data?.startsWith('snipe_quick_') || data === 'cmd_trade_disabled') {
         await bot.sendMessage(chatId, 'Trading is disabled in this monitoring-only build. Token audit and alerts do not execute transactions.', { parse_mode: 'HTML' });
-      } else if (data === 'cmd_exit_all') {
-        const result = await exitAllSnipedPositions();
-        await bot.sendMessage(chatId, result.count > 0
-          ? `🚨 <b>Live exit requests processed:</b> ${result.count}\\nReturned: ${result.totalSol.toFixed(3)} SOL`
-          : 'ℹ️ <i>No live positions found. Paper trading has been removed.</i>',
-          { parse_mode: 'HTML' });
-      } else if (data?.startsWith('cmd_exit_single_')) {
-        const target = data.replace('cmd_exit_single_', '');
-        const result = await exitSnipedPosition(target);
-        await bot.sendMessage(chatId, result.success
-          ? '🚨 <b>Live exit request processed.</b>'
-          : 'ℹ️ <i>No live position found. Paper trading has been removed.</i>',
-          { parse_mode: 'HTML' });
+      } else if (data === 'cmd_exit_all' || data?.startsWith('cmd_exit_single_')) {
+        await bot.sendMessage(chatId, 'Trade exits are disabled in this monitoring-only build. No transaction was submitted.', { parse_mode: 'HTML' });
       } else if (data === 'cmd_admin_analytics') {
         adminAwaitingWalletInput.delete(userId);
         const isAdmin = await isGroupAdminOrOwner(chatId, userId);
@@ -2535,74 +2494,12 @@ export async function handleWeeklyReportCommand(chatId: number | string): Promis
 /**
  * Displays Active Sniped Positions, Live PnL, and TP/SL status (/positions)
  */
-async function handlePositionsCommand(chatId: number | string, userId?: string): Promise<void> {
-  try {
-    const effectiveUserId = userId || String(chatId);
-    const userPositions = getUserActivePositions(effectiveUserId);
-    let active = userPositions.length > 0 ? userPositions : getActivePositions();
-    const all = getAllPositions();
-
-    if (active.length === 0 && all.length === 0) {
-      await bot.sendMessage(chatId, '💼 <b>POSITIONS</b>\n\nℹ️ <i>No live positions are available. Paper trading has been removed and live execution is disabled.</i>', { parse_mode: 'HTML' });
-      return;
-    }
-
-    let report = `💼 <b>POSITIONS</b> (${active.length} active)\n\n`;
-
-    if (active.length === 0) {
-      report += `ℹ️ <i>No open positions.</i>\n\n`;
-    } else {
-      const maxToShow = 10;
-      active.slice(0, maxToShow).forEach((pos, idx) => {
-        const gainPct = (((pos.currentPriceUsd - pos.entryPriceUsd) / pos.entryPriceUsd) * 100).toFixed(1);
-        const isUp = Number(gainPct) >= 0;
-        const emoji = isUp ? '🟢' : '🔴';
-        const chartUrl = getDexScreenerUrl(pos as any);
-        const statusBadge = pos.status === 'PARTIAL_TP_2X' ? ' [🌙 MOONBAG]' : '';
-
-        report += `${emoji} <b>#${idx + 1}.</b> <a href="${chartUrl}"><b>$${escapeHtml(pos.tokenSymbol)}</b></a>${statusBadge} • <b>${isUp ? '+' : ''}${gainPct}%</b>\n`;
-        report += `   Entry: <code>${formatUnitPrice(pos.entryPriceUsd)}</code> ➔ Now: <code>${formatUnitPrice(pos.currentPriceUsd)}</code>\n`;
-        report += `   Peak: <code>${formatUnitPrice(pos.peakPriceUsd)}</code> | Realized: <code>+${pos.realizedSolProfit.toFixed(2)} SOL</code>\n\n`;
-      });
-      if (active.length > maxToShow) {
-        report += `<i>... and ${active.length - maxToShow} more active positions</i>\n\n`;
-      }
-    }
-
-    const closed = all.filter((p) => p.status === 'CLOSED').slice(-3);
-    if (closed.length > 0) {
-      report += `📜 <b>Recently Closed:</b>\n`;
-      closed.forEach((p) => {
-        const closedDexUrl = getDexScreenerUrl(p as any);
-        report += `• <a href="${closedDexUrl}"><b>$${escapeHtml(p.tokenSymbol)}</b></a>: ${p.exitReason || 'Closed'} (+${p.realizedSolProfit.toFixed(2)} SOL)\n`;
-      });
-      report += `\n`;
-    }
-
-    const posButtons: any[][] = [];
-    active.slice(0, 6).forEach((pos) => {
-      posButtons.push([
-        { text: `📊 $${pos.tokenSymbol} Chart`, url: getDexScreenerUrl(pos as any) },
-        { text: `🔴 Exit $${pos.tokenSymbol}`, callback_data: `cmd_exit_single_${pos.tokenMint}` },
-      ]);
-    });
-    posButtons.push([
-      { text: '🚨 Exit All Positions', callback_data: 'cmd_exit_all' },
-      { text: '🔄 Refresh Positions', callback_data: 'cmd_positions' },
-    ]);
-    posButtons.push([
-      { text: '🏆 Top Gainers', callback_data: 'cmd_top' },
-      { text: '🚀 /start (Main Menu)', callback_data: 'cmd_start' },
-    ]);
-
-    await safeSendTelegramMessage(chatId, report.trim(), {
-      parse_mode: 'HTML',
-      disable_web_page_preview: true,
-      reply_markup: { inline_keyboard: posButtons },
-    });
-  } catch (err: any) {
-    console.warn('handlePositionsCommand error:', err.message);
-  }
+async function handlePositionsCommand(chatId: number | string, _userId?: string): Promise<void> {
+  await bot.sendMessage(
+    chatId,
+    '💼 <b>Positions and portfolio tracking are disabled.</b> SolanaBot provides token monitoring, risk analysis and alerts only. No paper positions, simulated balances, or trade exits are available.',
+    { parse_mode: 'HTML' }
+  );
 }
 
 /**
