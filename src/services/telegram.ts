@@ -1011,7 +1011,6 @@ export async function buildAdminAnalyticsMessage(): Promise<{ text: string; keyb
 • <b>Total Live Revenue:</b> <b>${summary.totalLiveFeesSol.toFixed(4)} SOL</b> (~<b>$${summary.totalLiveFeesUsd.toFixed(2)} USD</b>)
   ├ <b>1% Trade Entry Fees:</b> <code>${summary.entryFeesSol.toFixed(4)} SOL</code> ($${summary.entryFeesUsd.toFixed(2)})
   └ <b>15% Profit Exit Fees:</b> <code>${summary.profitFeesSol.toFixed(4)} SOL</code> ($${summary.profitFeesUsd.toFixed(2)})
-• <b>Model / Paper Trading Fees:</b> <code>$${summary.totalModelFeesUsd.toFixed(2)} USD</code> (${summary.totalModelFeesSol.toFixed(4)} SOL)
 • <b>Total Transferred On-Chain:</b> <b>${summary.totalTransferredSol.toFixed(4)} SOL</b>
 
 💼 <b>Fee Destination Wallet:</b>
@@ -1973,7 +1972,7 @@ export function initTelegramCommands(): void {
       '⚙️ auto-snipe', '🟢 auto-snipe on', '🔴 auto-snipe off', '💰 wallet', '❓ help',
       '🚨 exit all trades', 'exit all trades', 'exit all',
       '🚀 /start', '🚀 start', '💼 $1,000 portfolio', '💼 $500 portfolio',
-      '💼 $1,000 paper', '💼 $500 paper', '💼 $100 paper', '💼 portfolio',
+      '💼 portfolio',
       '💼 positions', '📊 admin analytics', '💼 set fee wallet'
     ];
     if (knownButtons.some((b) => b === text.toLowerCase())) return;
@@ -3591,14 +3590,13 @@ Wallet: <code>${walletTrunc}</code>
 }
 
 /**
- * Handles any user-submitted token (raw mint address or /buy /submit /paper command).
- * Analyzes the coin, evaluates SLM Quality Gate, tracks in earlyTokenStore for pump/dump milestones,
- * and INSTANTLY trades it using paper money regardless of whether SLM signal is GO or NO_GO!
+ * Handles any user-submitted token for analysis only.
+ * Evaluates risk signals and adds the token to market-price milestone monitoring; it does not execute a trade.
  */
 export async function handleUserSubmittedToken(chatId: number | string, query: string): Promise<void> {
   const waitMsg = await bot.sendMessage(
     chatId,
-    `⚡ <i>Analyzing <code>${escapeHtml(query)}</code> &amp; executing instant Buy...</i>`,
+    `🔍 <i>Analyzing <code>${escapeHtml(query)}</code> for monitoring and risk signals...</i>`,
     { parse_mode: 'HTML' }
   );
 
@@ -3704,10 +3702,7 @@ export async function handleUserSubmittedToken(chatId: number | string, query: s
             { text: '💼 View Portfolio', callback_data: 'cmd_positions' },
             { text: '🏆 Top Gainers', callback_data: 'cmd_top' },
           ],
-          [
-            { text: '⚡ Snipe 0.1 SOL', callback_data: `snipe_quick_0.1_${audit.mint}` },
-            { text: '⚡ Snipe 0.5 SOL', callback_data: `snipe_quick_0.5_${audit.mint}` },
-          ],
+
         ],
       },
     });
