@@ -963,12 +963,12 @@ export function initTelegramCommands(): void {
   });
 
   // Legacy exit-all command now returns a monitoring-only notice.
-  onTextCmd(/\\/exitall|\\/closeall|\\/sellall|🚨 Exit All Trades|Exit All Trades|🚨 Exit All|Exit All/i, async (msg) => {
+  onTextCmd(/\/exitall|\/closeall|\/sellall|🚨 Exit All Trades|Exit All Trades|🚨 Exit All|Exit All/i, async (msg) => {
     await bot.sendMessage(msg.chat.id, 'Trade exits are disabled in this monitoring-only build. No transaction was submitted.', { parse_mode: 'HTML' });
   });
 
   // Legacy individual exit command is disabled.
-  onTextCmd(/\\/exit(?:\\s+(.+))?|\\/close(?:\\s+(.+))?|\\/sell(?:\\s+(.+))?/i, async (msg) => {
+  onTextCmd(/\/exit(?:\s+(.+))?|\/close(?:\s+(.+))?|\/sell(?:\s+(.+))?/i, async (msg) => {
     await bot.sendMessage(msg.chat.id, 'Trade exits are disabled in this monitoring-only build. No transaction was submitted.', { parse_mode: 'HTML' });
   });
 
