@@ -943,13 +943,3 @@ export async function exitAllSnipedPositions(): Promise<{
   };
 }
 
-export async function checkActivePositionsTpSl(
-  tokenMint: string,
-  currentPriceUsd: number
-): Promise<TpSlActionTriggered | null> {
-  const notifications = await checkAllUserPositionsTpSl(tokenMint, currentPriceUsd);
-  if (notifications.length > 0) {
-    return notifications[0].action;
-  }
-  return null;
-}
