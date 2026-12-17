@@ -537,10 +537,6 @@ export async function dispatchEarlyTrendingAlert(
       { text: '⚡ Snipe $10 (Private DM)', url: `https://t.me/${botUser}?start=snipe_${candidate.tokenMint}` },
       { text: '💬 Open Private DM', url: `https://t.me/${botUser}` },
     ],
-    [
-      { text: '⚡ Snipe 0.1 SOL', callback_data: `snipe_quick_0.1_${candidate.tokenMint}` },
-      { text: '⚡ Snipe 0.5 SOL', callback_data: `snipe_quick_0.5_${candidate.tokenMint}` },
-    ],
   ];
 
   if (!env.TELEGRAM_BOT_TOKEN || env.TELEGRAM_BOT_TOKEN.includes('dummy')) {
@@ -1987,7 +1983,7 @@ export function initTelegramCommands(): void {
         if (msg.chat.type === 'private') {
           await bot.sendMessage(
             msg.chat.id,
-            `✅ <b>Signal Ingested!</b>\nToken(s) alerted and sniped: <code>${ingestRes.processedMints.join(', ')}</code>`,
+            `✅ <b>Signal Ingested!</b>\nToken(s) alerted and monitored: <code>${ingestRes.processedMints.join(', ')}</code>`,
             { parse_mode: 'HTML' }
           );
         }
@@ -2101,10 +2097,6 @@ export function initTelegramCommands(): void {
                 [
                   { text: `📊 Chart $${audit.symbol}`, url: audit.dexUrl || `https://dexscreener.com/solana/${audit.mint}` },
                   { text: '🔍 Solscan', url: `https://solscan.io/token/${audit.mint}` },
-                ],
-                [
-                  { text: `⚡ Snipe 0.1 SOL`, callback_data: `snipe_quick_0.1_${audit.mint}` },
-                  { text: `⚡ Snipe 0.5 SOL`, callback_data: `snipe_quick_0.5_${audit.mint}` },
                 ],
                 [
                   { text: '🏆 Top Gainers', callback_data: 'cmd_top' },
@@ -2485,115 +2477,8 @@ export function initTelegramCommands(): void {
           await setUserAutoSnipeConfig(userId, { autoSnipeSolAmount: amt, autoSnipeEnabled: true });
           await bot.sendMessage(chatId, `✅ <b>Snipe size updated to ${amt} SOL!</b> Auto-snipe is <b>ACTIVE</b> 🟢`, { parse_mode: 'HTML' });
         }
-      } else if (data?.startsWith('snipe_quick_')) {
-        const parts = data.split('_');
-        const mint = parts[3] || parts[2];
-        if (mint) {
-          const membership = await verifyGroupMembership(userId);
-          if (!membership.isMember) {
-            await bot.sendMessage(
-              chatId,
-              `⛔ <b>Official Group Membership Required</b>\n\n` +
-              `You must be an active member of our official community to execute live trades.\n\n` +
-              `👉 <b>Join our official group below:</b>`,
-              {
-                parse_mode: 'HTML',
-                reply_markup: {
-                  inline_keyboard: [
-                    [{ text: '👥 Join Official Telegram Group ➔', url: 'https://t.me/+wD9SRVli9INlYmNk' }],
-                    [{ text: '💼 My Positions', callback_data: 'cmd_positions' }],
-                  ],
-                },
-              }
-            );
-            return;
-          }
-
-          const pref = await getUserPreferences(userId);
-          if (!pref.encryptedSecret || !pref.encryptionIv || !pref.encryptionTag) {
-            const botUser = env.TELEGRAM_BOT_USERNAME || 'MySolanaSBot';
-            const promptMsg = await bot.sendMessage(
-              chatId,
-              `⚠️ @${query.from.username || query.from.first_name || 'Trader'}, you haven't linked a sniper wallet yet!\n👉 <a href="https://t.me/${botUser}?start=connect">Click here to generate or connect your wallet</a>`,
-              { parse_mode: 'HTML' }
-            );
-            setTimeout(() => {
-              bot.deleteMessage(chatId, promptMsg.message_id).catch(() => {});
-            }, 20_000);
-            return;
-          }
-
-          try {
-            const keypair = decryptUserKeypair(pref.encryptedSecret, pref.encryptionIv, pref.encryptionTag);
-            const tradeSol = await getSolForFixedUsd(pref.fixedTradeSizeUsd || 10.0);
-
-            // Execute personalized trade
-            const snipeResult = await executeUserSnipeTrade(
-              {
-                userId,
-                telegramChatId: userId,
-                keypair,
-                slippageBps: Math.round((pref.maxSlippagePercent || 15) * 100),
-                priorityFeeLamports: pref.priorityFeeLamports || 100_000,
-              },
-              mint,
-              tradeSol
-            );
-
-            // Route receipt strictly to user's private DM
-            await dispatchSnipeNotification(snipeResult, userId);
-
-            // In group, show subtle ephemeral confirmation
-            if (String(chatId) !== userId) {
-              const confirmMsg = await bot.sendMessage(
-                chatId,
-                `⚡ @${query.from.username || query.from.first_name || 'Trader'}, your <b>$10.00</b> snipe was submitted! Check your private DM for receipt.`,
-                { parse_mode: 'HTML' }
-              );
-              setTimeout(() => {
-                bot.deleteMessage(chatId, confirmMsg.message_id).catch(() => {});
-              }, 15_000);
-            }
-          } catch (err: any) {
-            await bot.sendMessage(userId, `⚠️ Snipe execution error: ${err.message}`).catch(() => {});
-          }
-        }
-      } else if (data?.startsWith('sell_quick_')) {
-        const parts = data.split('_');
-        const pct = parseFloat(parts[2]) || 100;
-        const mint = parts[3];
-        if (mint) {
-          const pref = await getUserPreferences(userId);
-          if (pref.encryptedSecret && pref.encryptionIv && pref.encryptionTag) {
-            try {
-              const sellResult = await executeUserSnipeSell(
-                userId,
-                mint,
-                undefined,
-                undefined,
-                pct
-              );
-
-              // Route sell receipt strictly to user's private DM
-              await dispatchSnipeSellNotification(sellResult, userId);
-
-              if (String(chatId) !== userId) {
-                const confirmMsg = await bot.sendMessage(
-                  chatId,
-                  `🚪 @${query.from.username || query.from.first_name || 'Trader'}, sell order executed! Check your private DM.`,
-                  { parse_mode: 'HTML' }
-                );
-                setTimeout(() => {
-                  bot.deleteMessage(chatId, confirmMsg.message_id).catch(() => {});
-                }, 15_000);
-              }
-            } catch (err: any) {
-              await bot.sendMessage(userId, `⚠️ Sell execution error: ${err.message}`).catch(() => {});
-            }
-          } else {
-            await bot.sendMessage(chatId, 'No user wallet is connected. Live execution is disabled and no simulated trade will be created.', { parse_mode: 'HTML' });
-          }
-        }
+      } else if (data?.startsWith('snipe_quick_') || data === 'cmd_trade_disabled') {
+        await bot.sendMessage(chatId, 'Trading is disabled in this monitoring-only build. Token audit and alerts do not execute transactions.', { parse_mode: 'HTML' });
       } else if (data === 'cmd_exit_all') {
         const result = await exitAllSnipedPositions();
         await bot.sendMessage(chatId, result.count > 0
@@ -3057,10 +2942,6 @@ export async function handleTokenDeepLink(chatId: number | string, tokenMint: st
           { text: '📊 DexScreener', url: dexscreenerUrl },
           { text: '🔍 Solscan', url: `https://solscan.io/token/${token.tokenMint}` },
         ],
-        [
-          { text: '⚡ Snipe 0.1 SOL', callback_data: `snipe_quick_0.1_${token.tokenMint}` },
-          { text: '⚡ Snipe 0.5 SOL', callback_data: `snipe_quick_0.5_${token.tokenMint}` },
-        ],
       ];
 
       await bot.sendMessage(chatId, card, {
@@ -3091,10 +2972,6 @@ Price: <b>$${market.priceUsd.toFixed(6)}</b> | 24h Vol: <b>${formatUsd(market.an
             [
               { text: '📊 DexScreener', url: `https://dexscreener.com/solana/${tokenMint}` },
               { text: '🔍 Solscan', url: `https://solscan.io/token/${tokenMint}` },
-            ],
-            [
-              { text: '⚡ Snipe 0.1 SOL', callback_data: `snipe_quick_0.1_${tokenMint}` },
-              { text: '⚡ Snipe 0.5 SOL', callback_data: `snipe_quick_0.5_${tokenMint}` },
             ],
           ],
         },
