@@ -963,10 +963,15 @@ export function initTelegramCommands(): void {
         reply_markup: { inline_keyboard: keyboard },
       });
     } catch (error: any) {
-      await bot.editMessageText('⚠️ Prediction service is temporarily unavailable. Please try again later.', {
-        chat_id: msg.chat.id,
-        message_id: waitMessage.message_id,
-      }).catch(() => {});
+      const notice = '⚠️ Prediction service is temporarily unavailable. Please try again later.';
+      try {
+        await bot.editMessageText(notice, {
+          chat_id: msg.chat.id,
+          message_id: waitMessage.message_id,
+        });
+      } catch {
+        await bot.sendMessage(msg.chat.id, notice).catch(() => {});
+      }
       console.warn('AI /predict command failed:', error?.message || error);
     }
   });
@@ -1500,7 +1505,7 @@ export function initTelegramCommands(): void {
       } else if (data === 'cmd_copilot') {
         await bot.sendMessage(
           chatId,
-          `🤖 <b>AI Trading Co-Pilot</b> 🧠\n\n` +
+          `🤖 <b>AI Research Co-Pilot</b> 🧠\n\n` +
             `Ask me anything on Telegram or use commands:\n\n` +
             `• <code>/predict</code> — Top predicted breakout coins to buy\n` +
             `• <code>/audit &lt;mint or $TICKER&gt;</code> — Live analytics with reasons to buy or avoid\n` +
@@ -1586,7 +1591,7 @@ export function initTelegramCommands(): void {
     bot.startPolling({ restart: true }).catch((err) => {
       console.warn('⚠️ Telegram polling start skipped:', err.message);
     });
-    console.log('🤖 Telegram monitoring command listeners activated (/daily, /top, /milestones)');
+    console.log('🤖 Telegram monitoring command listeners activated (/daily, /top, /flops, /weekly, /milestones, /ask, /audit, /predict)');
   }
 }
 
