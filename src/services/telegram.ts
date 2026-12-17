@@ -193,7 +193,7 @@ export async function enforceGroupAdminOnly(msg: any): Promise<boolean> {
     // Send transient 8s notice guiding them to private DM
     const botUser = env.TELEGRAM_BOT_USERNAME || 'MySolanaSBot';
     const senderName = msg.from?.first_name || 'Member';
-    const warnText = `⚠️ <b>${escapeHtml(senderName)}</b>, this public group is restricted to owner and admin announcements.\n\n💬 <i>To interact with the bot, view your portfolio, or trade, please click below to open your private direct message:</i>`;
+    const warnText = `⚠️ <b>${escapeHtml(senderName)}</b>, this public group is restricted to owner and admin announcements.\n\n💬 <i>To interact with the bot, use monitoring and alert features, please click below to open your private direct message:</i>`;
 
     bot.sendMessage(msg.chat.id, warnText, {
       parse_mode: 'HTML',
@@ -648,7 +648,7 @@ ${walletDisplay}
 
 /**
  * Initializes Telegram Bot interactive command handlers:
- * Monitoring menu: Start, Daily Coins, Top Gainers, Price Milestones and My Positions
+ * Monitoring menu: Start, Daily Coins, Top Gainers, Price Milestones and Weekly Reports
  */
 export function initTelegramCommands(): void {
   // Graceful debounced polling error logging to prevent log flooding on network drops
@@ -675,14 +675,12 @@ export function initTelegramCommands(): void {
   // Register native Telegram Command Menu
   bot.setMyCommands([
     { command: 'start', description: '🚀 Main Menu & Dashboard' },
-    { command: 'portfolio', description: '💼 Read-only legacy position history' },
     { command: 'top', description: '🏆 Top observed token gainers' },
     { command: 'flops', description: '📉 Observed token drawdowns' },
     { command: 'weekly', description: '🗓️ Weekly token monitoring report' },
     { command: 'learner', description: '🧠 Adaptive Loss-Learning Feedback Engine' },
     { command: 'ask', description: '🤖 AI token research Q&A' },
     { command: 'milestones', description: '📈 Price Milestones (+50% / -50%)' },
-    { command: 'positions', description: '💼 Read-only position history' },
             { command: 'wallet', description: '💼 Wallet controls disabled; monitoring only' },
         { command: 'admin', description: '📊 Admin Analytics & Fee Destination' },
     { command: 'help', description: '❓ Monitoring guide' },
@@ -797,7 +795,7 @@ export function initTelegramCommands(): void {
   // Persistent Keyboard docked at the bottom of phone screen
   const persistentReplyKeyboard = {
     keyboard: [
-      [{ text: '🚀 /start' }, { text: '💼 My Positions' }],
+      [{ text: '🚀 /start' }, { text: '🏆 Top Gainers' }],
       [{ text: '🏆 Top Gainers' }, { text: '📉 Daily Flops' }],
       [{ text: '📈 Price Milestones' }, { text: '🗓️ Weekly Report' }],
       [{ text: '🤖 AI Co-Pilot' }, { text: '💼 Wallet Info' }],
@@ -831,9 +829,6 @@ export function initTelegramCommands(): void {
 
     const inlineKeyboard = [
       [
-        { text: '💼 My Positions', callback_data: 'cmd_positions' },
-      ],
-      [
         { text: '🏆 Top Gainers', callback_data: 'cmd_top' },
         { text: '📉 Daily Flops', callback_data: 'cmd_flops' },
       ],
@@ -843,7 +838,6 @@ export function initTelegramCommands(): void {
       ],
       [
         { text: '📈 Price Milestones', callback_data: 'cmd_milestones' },
-        { text: '💼 My Positions', callback_data: 'cmd_positions' },
       ],
       [
         { text: '💰 Wallet & Solscan', callback_data: 'cmd_wallet' },
@@ -975,11 +969,6 @@ export function initTelegramCommands(): void {
   // /milestones or "📈 Price Milestones" button
   onTextCmd(/\/milestones|📈 Price Milestones|📈 Milestones|Price Milestone|^price milestones?$|^milestones?$/i, async (msg) => {
     await handlePriceMilestonesCommand(msg.chat.id);
-  });
-
-  // /positions or "💼 My Positions" button
-  onTextCmd(/💼 My Positions|\/positions|\/portfolio|My Position/i, async (msg) => {
-    await handlePositionsCommand(msg.chat.id, String(msg.from?.id || msg.chat.id));
   });
 
   // Legacy trade-configuration commands are kept as a compatibility notice only.
@@ -1160,7 +1149,6 @@ export function initTelegramCommands(): void {
       `• /flops — Observed token drawdowns\\n` +
       `• /milestones — Active price trackers\\n` +
       `• /weekly — Weekly token monitoring report\\n` +
-      `• /positions — Legacy position history (read-only)\\n` +
       `• /wallet — Wallet controls disabled\\n` +
       `• /autosnipe, /tradesize, /withdraw — Disabled\\n\\n` +
       `🛡️ <i>Monitoring and risk analysis only. No paper trades, simulated portfolio, or live transaction execution.</i>`,
@@ -1269,9 +1257,7 @@ export function initTelegramCommands(): void {
       '🗓️ weekly report', '🤖 ai co-pilot', '📈 price milestones', '💼 my positions',
       '⚙️ auto-snipe', '🟢 auto-snipe on', '🔴 auto-snipe off', '💰 wallet', '❓ help',
       '🚨 exit all trades', 'exit all trades', 'exit all',
-      '🚀 /start', '🚀 start', '💼 $1,000 portfolio', '💼 $500 portfolio',
-      '💼 portfolio',
-      '💼 positions', '📊 admin analytics', '💼 set fee wallet'
+      '🚀 /start', '🚀 start', '📊 admin analytics', '💼 set fee wallet'
     ];
     if (knownButtons.some((b) => b === text.toLowerCase())) return;
 
@@ -1619,8 +1605,6 @@ export function initTelegramCommands(): void {
         );
       } else if (data === 'cmd_milestones') {
         await handlePriceMilestonesCommand(chatId);
-      } else if (data === 'cmd_positions') {
-        await handlePositionsCommand(chatId, userId);
       } else if (data?.startsWith('daily_card_')) {
         const idx = parseInt(data.replace('daily_card_', ''), 10);
         if (!isNaN(idx)) {
@@ -1750,7 +1734,7 @@ export function initTelegramCommands(): void {
     bot.startPolling({ restart: true }).catch((err) => {
       console.warn('⚠️ Telegram polling start skipped:', err.message);
     });
-    console.log('🤖 Telegram monitoring command listeners activated (/daily, /top, /milestones, /positions)');
+    console.log('🤖 Telegram monitoring command listeners activated (/daily, /top, /milestones)');
   }
 }
 
@@ -1890,8 +1874,7 @@ async function handlePriceMilestonesCommand(chatId: number | string): Promise<vo
           reply_markup: {
             inline_keyboard: [
               [
-                { text: '💼 My Positions', callback_data: 'cmd_positions' },
-                { text: '🏆 Top Gainers', callback_data: 'cmd_top' },
+                        { text: '🏆 Top Gainers', callback_data: 'cmd_top' },
               ],
               [{ text: '🚀 /start (Main Menu)', callback_data: 'cmd_start' }],
             ],
@@ -1937,7 +1920,6 @@ async function handlePriceMilestonesCommand(chatId: number | string): Promise<vo
     });
     milestoneButtons.push([
       { text: '🏆 Top Gainers', callback_data: 'cmd_top' },
-      { text: '💼 My Positions', callback_data: 'cmd_positions' },
     ]);
     milestoneButtons.push([
       { text: '🚀 /start (Main Menu)', callback_data: 'cmd_start' },
@@ -2233,7 +2215,6 @@ export async function handleTopCommand(chatId: number | string): Promise<void> {
       ],
       [
         { text: '📈 Price Milestones', callback_data: 'cmd_milestones' },
-        { text: '💼 My Positions', callback_data: 'cmd_positions' },
       ],
       [
         { text: '🚀 /start (Main Menu)', callback_data: 'cmd_start' },
@@ -2456,7 +2437,6 @@ export async function handleWeeklyReportCommand(chatId: number | string): Promis
       ],
       [
         { text: '📈 Price Milestones', callback_data: 'cmd_milestones' },
-        { text: '💼 My Positions', callback_data: 'cmd_positions' },
       ],
       [
         { text: '🚀 /start (Main Menu)', callback_data: 'cmd_start' },
@@ -2612,7 +2592,6 @@ export async function handleUserSubmittedToken(chatId: number | string, query: s
             { text: '🔍 Solscan', url: `https://solscan.io/token/${audit.mint}` },
           ],
           [
-            { text: '💼 View Portfolio', callback_data: 'cmd_positions' },
             { text: '🏆 Top Gainers', callback_data: 'cmd_top' },
           ],
 
