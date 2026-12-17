@@ -28,6 +28,10 @@ jobs:
         run: npx prisma generate
       - name: TypeScript build
         run: npm run build
+      - name: Test paper wallet authorization and input validation
+        env:
+          ADMIN_SECRET_KEY: ci-paper-wallet-admin-key-at-least-32-characters
+        run: node --import tsx --test tests/paperWalletRoutes.test.ts
       - name: Check inline terminal JavaScript syntax
         run: |
           node <<'NODE'
