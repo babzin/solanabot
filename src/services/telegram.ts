@@ -5,7 +5,6 @@ import {
   getActivePositions,
   getAllPositions,
   getUserActivePositions,
-  SnipeResult,
   SnipedPosition,
   exitSnipedPosition,
   exitAllSnipedPositions,
@@ -256,99 +255,6 @@ export const buildUnifiedAlertCard = (_alert?: any): string => '';
 export const buildSoulScannerCard = buildUnifiedAlertCard;
 export async function dispatchTradeAlert(_alert?: any): Promise<void> {}
 export async function dispatchExitAlert(..._args: any[]): Promise<void> {}
-
-/**
- * Dispatches an automated snipe execution notification
- */
-export async function dispatchSnipeNotification(
-  snipe: SnipeResult,
-  chatId: string | number = env.TELEGRAM_CHAT_ID
-): Promise<void> {
-  const explorerUrl = `https://solscan.io/tx/${snipe.signature}`;
-  const symbol = snipe.tokenSymbol || 'TOKEN';
-
-  const dexscreenerUrl = `https://dexscreener.com/solana/${snipe.tokenMint}`;
-  const feeInfo = snipe.entryFeeSol !== undefined
-    ? `\n🧾 <b>Bot Fee (1% Entry):</b> <code>${snipe.entryFeeSol.toFixed(4)} SOL</code>`
-    : '';
-
-  const message = `
-🤖 <b>[AUTO-SNIPE EXECUTED]</b>
-
-🪙 <b>Target Token:</b> <a href="${dexscreenerUrl}"><b>$${escapeHtml(symbol)}</b></a> (<code>${snipe.tokenMint.slice(0, 6)}...${snipe.tokenMint.slice(-4)}</code>)
-💰 <b>Allocation Spent:</b> <code>${snipe.solAmount.toFixed(4)} SOL</code>${feeInfo}
-📦 <b>Estimated Acquired:</b> <code>${formatTokenQuantity(snipe.tokenAmount)} ${symbol}</code>
-⚡ <b>Routing Strategy:</b> <i>${escapeHtml(snipe.routePlan || 'Jupiter v6 Aggregator')}</i>
-🔗 <b>Transaction Receipt:</b> <a href="${explorerUrl}">${snipe.signature.slice(0, 16)}...</a>
-
-💡 <i>Auto-snipe volume can be changed via <code>/tradesize</code> or toggled via <code>/autosnipe</code></i>
-`.trim();
-
-  if (!env.TELEGRAM_BOT_TOKEN || env.TELEGRAM_BOT_TOKEN.includes('dummy')) {
-    console.log(`[Snipe Notification Dry-Run]:\n${message}`);
-    return;
-  }
-
-  try {
-    await bot.sendMessage(chatId, message, {
-      parse_mode: 'HTML',
-      disable_web_page_preview: true,
-    });
-  } catch (err: any) {
-    console.warn('⚠️ Could not send snipe notification:', err.message);
-  }
-}
-
-/**
- * Dispatches an automated snipe sell/exit notification
- */
-export async function dispatchSnipeSellNotification(
-  snipe: SnipeResult,
-  chatId: string | number = env.TELEGRAM_CHAT_ID
-): Promise<void> {
-  const explorerUrl = `https://solscan.io/tx/${snipe.signature}`;
-  const symbol = snipe.tokenSymbol || 'TOKEN';
-  const dexscreenerUrl = `https://dexscreener.com/solana/${snipe.tokenMint}`;
-
-  let pnlLine = '';
-  if (snipe.grossProfitSol !== undefined) {
-    if (snipe.isProfitable) {
-      pnlLine = `\n📈 <b>Gross Profit:</b> <code>+${snipe.grossProfitSol.toFixed(4)} SOL</code>` +
-                `\n🧾 <b>Bot Fee (15% on Profit):</b> <code>-${(snipe.profitFeeSol || 0).toFixed(4)} SOL</code>` +
-                `\n💵 <b>Net SOL Credited:</b> <code>+${snipe.solAmount.toFixed(4)} SOL</code>`;
-    } else {
-      pnlLine = `\n🩸 <b>Outcome:</b> <code>${snipe.grossProfitSol.toFixed(4)} SOL</code>` +
-                `\n🧾 <b>Profit Fee:</b> <code>0.00 SOL</code> (0% on losses)` +
-                `\n💵 <b>Capital Preserved:</b> <code>+${snipe.solAmount.toFixed(4)} SOL</code>`;
-    }
-  }
-
-  const message = `
-🚨 <b>[AI AUTO-SELL EXECUTED]</b>
-
-🪙 <b>Sold Token:</b> <a href="${dexscreenerUrl}"><b>$${escapeHtml(symbol)}</b></a> (<code>${snipe.tokenMint.slice(0, 6)}...${snipe.tokenMint.slice(-4)}</code>)
-💰 <b>SOL Reclaimed:</b> <code>+${snipe.solAmount.toFixed(4)} SOL</code>${pnlLine}
-📦 <b>Quantity Exited:</b> <code>${formatTokenQuantity(snipe.tokenAmount)} ${symbol}</code>
-⚡ <b>Routing Strategy:</b> <i>${escapeHtml(snipe.routePlan || 'Jupiter Instant Take-Profit Exit')}</i>
-🔗 <b>Transaction Receipt:</b> <a href="${explorerUrl}">${snipe.signature.slice(0, 16)}...</a>
-
-💡 <i>Fee Rule: 15% applied to net profits on profitable exits. 0% extra fee on losing trades.</i>
-`.trim();
-
-  if (!env.TELEGRAM_BOT_TOKEN || env.TELEGRAM_BOT_TOKEN.includes('dummy')) {
-    console.log(`[Snipe Sell Notification Dry-Run]:\n${message}`);
-    return;
-  }
-
-  try {
-    await bot.sendMessage(chatId, message, {
-      parse_mode: 'HTML',
-      disable_web_page_preview: true,
-    });
-  } catch (err: any) {
-    console.warn('⚠️ Could not send snipe sell notification:', err.message);
-  }
-}
 
 export interface PricePumpMilestoneData {
   tokenMint: string;
@@ -702,9 +608,6 @@ export async function buildAdminAnalyticsMessage(): Promise<{ text: string; keyb
 
 👥 <b>User Adoption & Community:</b>
 • <b>Total Registered Users:</b> <code>${summary.totalUsers}</code>
-• <b>Active Trading Users:</b> <code>${summary.activeUsers}</code>
-• <b>Funded User Wallets:</b> <code>${summary.fundedUsersCount}</code>
-• <b>Auto-Snipe Active:</b> <code>${summary.autoSnipeUsersCount}</code>
 
 💰 <b>Bot Fee Revenue (Money Made from Users):</b>
 • <b>Total Live Revenue:</b> <b>${summary.totalLiveFeesSol.toFixed(4)} SOL</b> (~<b>$${summary.totalLiveFeesUsd.toFixed(2)} USD</b>)
@@ -739,7 +642,7 @@ ${walletDisplay}
 
 /**
  * Initializes Telegram Bot interactive command handlers:
- * Dedicated 6-button menu: Start, Daily Coins, Top Gainers, Price Milestones, My Positions, and Auto-Snipe
+ * Monitoring menu: Start, Daily Coins, Top Gainers, Price Milestones and My Positions
  */
 export function initTelegramCommands(): void {
   // Graceful debounced polling error logging to prevent log flooding on network drops
@@ -1193,7 +1096,7 @@ export function initTelegramCommands(): void {
         msg.chat.id,
         `📥 <b>Ingest @solearlytrending Signal</b>\n\n` +
         `Usage: <code>/ingest &lt;paste post text or mint&gt;</code>\n\n` +
-        `<i>The bot will extract the contract, run the audit, broadcast the alert card, and auto-snipe for all active users.</i>`,
+        `<i>The bot will extract the contract, run the risk audit, broadcast the alert card, and add it to monitoring. No trade is executed or simulated.</i>`,
         { parse_mode: 'HTML' }
       );
       return;
@@ -1208,7 +1111,7 @@ export function initTelegramCommands(): void {
         `✅ <b>Signal Ingested & Alerted!</b>\n` +
         `• <b>Token(s):</b> <code>${res.processedMints.join(', ')}</code>\n` +
         `• <b>Alert Card:</b> Sent to official group\n` +
-        `• <b>Auto-Snipe:</b> Dispatched for funded members`,
+        `• <b>Trading:</b> Disabled (monitoring only)`,
         { parse_mode: 'HTML' }
       );
     } else {
@@ -1738,8 +1641,6 @@ export function initTelegramCommands(): void {
         await handlePriceMilestonesCommand(chatId);
       } else if (data === 'cmd_positions') {
         await handlePositionsCommand(chatId, userId);
-      } else if (data === 'cmd_snipe_menu') {
-        await handleSnipeStatus(chatId, userId, msgId);
       } else if (data?.startsWith('daily_card_')) {
         const idx = parseInt(data.replace('daily_card_', ''), 10);
         if (!isNaN(idx)) {
