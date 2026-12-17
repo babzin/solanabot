@@ -642,14 +642,17 @@ export function initTelegramCommands(): void {
   // Register native Telegram Command Menu
   bot.setMyCommands([
     { command: 'start', description: '🚀 Main Menu & Dashboard' },
+    { command: 'daily', description: '📡 Today’s discovered token alerts' },
     { command: 'top', description: '🏆 Top observed token gainers' },
     { command: 'flops', description: '📉 Observed token drawdowns' },
     { command: 'weekly', description: '🗓️ Weekly token monitoring report' },
-    { command: 'learner', description: '🧠 Adaptive Loss-Learning Feedback Engine' },
-    { command: 'ask', description: '🤖 AI token research Q&A' },
-    { command: 'milestones', description: '📈 Price Milestones (+50% / -50%)' },
-            { command: 'wallet', description: '💼 Wallet controls disabled; monitoring only' },
-        { command: 'admin', description: '📊 Admin Analytics & Fee Destination' },
+    { command: 'milestones', description: '📈 Active price milestones' },
+    { command: 'learner', description: '🧠 Loss-learning insights' },
+    { command: 'ask', description: '🤖 Ask the AI research co-pilot' },
+    { command: 'audit', description: '🔍 Audit a token mint or symbol' },
+    { command: 'predict', description: '🎯 Generate token research predictions' },
+    { command: 'scan', description: '🔄 Run a fresh discovery scan' },
+    { command: 'admin', description: '📊 Admin monitoring analytics' },
     { command: 'help', description: '❓ Monitoring guide' },
   ]).catch((err: any) => {
     console.warn('⚠️ Could not register Telegram menu commands:', err.message);
@@ -890,6 +893,84 @@ export function initTelegramCommands(): void {
     await sendWelcomeDashboard(msg.chat.id);
   });
 
+  // Native Telegram commands and persistent reply-keyboard labels.
+  onTextCmd(/^\/daily(?:@\w+)?$|^💎 Daily Coins$/i, async (msg) => {
+    await handleEarlyTrendingCommand(msg.chat.id);
+  });
+
+  onTextCmd(/^\/top(?:@\w+)?$|^🏆 Top Gainers$/i, async (msg) => {
+    await handleTopCommand(msg.chat.id);
+  });
+
+  onTextCmd(/^\/flops(?:@\w+)?$|^📉 Daily Flops$/i, async (msg) => {
+    await handleDailyFlopsCommand(msg.chat.id);
+  });
+
+  onTextCmd(/^\/weekly(?:@\w+)?$|^🗓️ Weekly Report$/i, async (msg) => {
+    await handleWeeklyReportCommand(msg.chat.id);
+  });
+
+  onTextCmd(/^🤖 AI Co-Pilot$/i, async (msg) => {
+    await bot.sendMessage(
+      msg.chat.id,
+      '🤖 <b>AI Research Co-Pilot</b>\n\nAsk a question in a normal message, or use <code>/ask your question</code>. For a token review, use <code>/audit mint-or-symbol</code>.',
+      { parse_mode: 'HTML' }
+    );
+  });
+
+  onTextCmd(/^\/ask(?:@\w+)?(?:\s+([\s\S]+))?$/i, async (msg, match) => {
+    const question = match?.[1]?.trim();
+    if (!question) {
+      await bot.sendMessage(msg.chat.id, 'Use <code>/ask your question here</code> to request token research or market context.', { parse_mode: 'HTML' });
+      return;
+    }
+    try {
+      const { askTradingCoPilot } = await import('./aiIntelligence.js');
+      const answer = await askTradingCoPilot(question);
+      await safeSendTelegramMessage(msg.chat.id, answer, { parse_mode: 'HTML', disable_web_page_preview: true });
+    } catch (error: any) {
+      await bot.sendMessage(msg.chat.id, '⚠️ The AI research service is temporarily unavailable. Please try again shortly.');
+      console.warn('AI /ask command failed:', error?.message || error);
+    }
+  });
+
+  onTextCmd(/^\/audit(?:@\w+)?(?:\s+([\s\S]+))?$/i, async (msg, match) => {
+    const query = match?.[1]?.trim();
+    if (!query) {
+      await bot.sendMessage(msg.chat.id, 'Use <code>/audit mint-or-symbol</code> to inspect a token.', { parse_mode: 'HTML' });
+      return;
+    }
+    await handleUserSubmittedToken(msg.chat.id, query);
+  });
+
+  onTextCmd(/^\/predict(?:@\w+)?$/i, async (msg) => {
+    const waitMessage = await bot.sendMessage(msg.chat.id, '🎯 <i>Preparing token research predictions...</i>', { parse_mode: 'HTML' });
+    try {
+      const { predictTopGemsToBuy } = await import('./aiIntelligence.js');
+      const { text: predictionText, tokens } = await predictTopGemsToBuy();
+      const keyboard: any[][] = (tokens || []).slice(0, 5).map((token: any) => [
+        { text: `📊 Chart ${String(token.tokenSymbol || 'TOKEN')}`, url: `https://dexscreener.com/solana/${encodeURIComponent(token.tokenMint)}` },
+      ]);
+      keyboard.push([
+        { text: '🔄 Refresh Predictions', callback_data: 'cmd_predict' },
+        { text: '🏆 Top Gainers', callback_data: 'cmd_top' },
+      ]);
+      await bot.editMessageText(predictionText || 'No prediction data is available right now.', {
+        chat_id: msg.chat.id,
+        message_id: waitMessage.message_id,
+        parse_mode: 'HTML',
+        disable_web_page_preview: true,
+        reply_markup: { inline_keyboard: keyboard },
+      });
+    } catch (error: any) {
+      await bot.editMessageText('⚠️ Prediction service is temporarily unavailable. Please try again later.', {
+        chat_id: msg.chat.id,
+        message_id: waitMessage.message_id,
+      }).catch(() => {});
+      console.warn('AI /predict command failed:', error?.message || error);
+    }
+  });
+
   // /dashboard or /pinned (Forces posting and pinning group performance dashboard)
   onTextCmd(/\/dashboard|\/pinned|\/pin_dashboard/i, async (msg) => {
     try {
@@ -996,7 +1077,7 @@ export function initTelegramCommands(): void {
   });
 
   // /scan or "⚡ Scan Now"
-  onTextCmd(/\/scan|⚡ Scan Now|Scan/i, async (msg) => {
+  onTextCmd(/^\/scan(?:@\w+)?$|^⚡ Scan Now$/i, async (msg) => {
     await bot.sendMessage(msg.chat.id, '🔍 <i>Scanning DexScreener & Pump.fun for fresh 2-minute breakout gems...</i>', { parse_mode: 'HTML' });
     try {
       const { runEarlyTrendingRadarCycle } = await import('./earlyTrending.js');
