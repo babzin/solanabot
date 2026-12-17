@@ -21,7 +21,7 @@ Set ENCRYPTION_MASTER_KEY to exactly 64 hexadecimal characters before using wall
 
 Never commit .env files, wallet keys, API tokens or populated runtime state.
 
-## Data-quality rules
+## Legacy runtime cleanup\n\nThe removed simulator previously stored Redis keys named `soul:paper_wallet:state`, `soul:paper_wallet:positions`, and `soul:paper_wallet:history`. If those keys exist in a deployed Redis instance, remove them as a one-time cleanup after taking any required backup. The application no longer reads or writes them. Local tracked paper-wallet JSON and simulator test scripts were removed from the repository.\n\n## Data-quality rules
 
 A security check must not invent holder counts, bundle percentages, sniper metrics, developer balances or holder addresses. Metrics are included only when returned by the upstream source. Missing holder-distribution data fails the concentration check. The direct-RPC fallback checks mint authority fields only; it cannot verify LP lock/burn status and therefore never returns an approved result.
 
