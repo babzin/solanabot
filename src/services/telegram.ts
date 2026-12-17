@@ -1106,7 +1106,7 @@ export function initTelegramCommands(): void {
     const knownButtons = [
       '⚡ scan now', '💎 daily coins', '🏆 top gainers', '📉 daily flops',
       '🗓️ weekly report', '🤖 ai co-pilot', '📈 price milestones',
-      '⚙️ auto-snipe', '🟢 auto-snipe on', '🔴 auto-snipe off', '💰 wallet', '❓ help',
+      '⚙️ auto-snipe', '🟢 auto-snipe on', '🔴 auto-snipe off', '❓ help',
       '🚨 exit all trades', 'exit all trades', 'exit all',
       '🚀 /start', '🚀 start', '📊 admin analytics', '💼 set fee wallet'
     ];
@@ -1355,7 +1355,6 @@ export function initTelegramCommands(): void {
       } catch {}
 
       if (data === 'cmd_start') {
-        adminAwaitingWalletInput.delete(userId);
         await sendWelcomeDashboard(chatId, userId);
       } else if (data === 'cmd_tradesize' || data === 'cmd_autosnipe' || data === 'cmd_snipe_menu' || data?.startsWith('set_tradesize_')) {
         await bot.sendMessage(chatId, 'Auto-Snipe and trade sizing are disabled. Monitoring and alerts only.', { parse_mode: 'HTML' });
@@ -1489,7 +1488,6 @@ export function initTelegramCommands(): void {
       } else if (data === 'cmd_exit_all' || data?.startsWith('cmd_exit_single_')) {
         await bot.sendMessage(chatId, 'Trade exits are disabled in this monitoring-only build. No transaction was submitted.', { parse_mode: 'HTML' });
       } else if (data === 'cmd_admin_analytics') {
-        adminAwaitingWalletInput.delete(userId);
         const isAdmin = await isGroupAdminOrOwner(chatId, userId);
         if (!isAdmin) {
           try {
