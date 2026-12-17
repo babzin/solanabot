@@ -4,10 +4,7 @@ import { KNOWN_PROGRAMS } from '../config/strategies.js';
 import { prisma } from './db.js';
 import { broadcastNewTrending } from './events.js';
 import { verifyTokenSecurity } from './security.js';
-import { executeSnipeTrade, getUserAutoSnipeConfig, getActiveAutoSnipeUsers, executeUserSnipeTrade, getSolForFixedUsd } from './sniper.js';
-import { decryptUserKeypair } from './encryption.js';
-import { verifyGroupMembership, revokeUserWalletAndAccess } from './groupAccessGate.js';
-import { dispatchEarlyTrendingAlert, dispatchSnipeNotification, fetchUserSolBalance } from './telegram.js';
+import { dispatchEarlyTrendingAlert } from './telegram.js';
 import { analyzeTokenNarrative, evaluateSlmQualityGate } from './aiIntelligence.js';
 import { HolderDistributionItem, AiNarrativeScore, LearnedEvaluationResult, SlmEvaluationResult } from '../types/index.js';
 import { evaluateCandidateAgainstLearnedPatterns } from './lossLearner.js';
@@ -753,85 +750,9 @@ export async function runEarlyTrendingRadarCycle(): Promise<number> {
       broadcastNewTrending(candidate);
     } catch {}
 
-    // 3b. Mandatory SLM Quality Gate Real-Snipe Interception (Real Wallet SOL only)
-    const isSlmBlocked = candidate.slmVerdict && candidate.slmVerdict.viabilitySignal === 'NO_GO';
-    if (isSlmBlocked) {
-      console.log(`🛑 [SLM QUALITY GATE BLOCKED REAL SNIPE] $${candidate.tokenSymbol}: Viability is NO_GO. Reason: ${candidate.slmVerdict?.verdictReason || 'Risk mitigation flags'}. Real wallet auto-snipe prevented.`);
-    } else {
-      // MULTI-USER AUTO-SNIPE FAN-OUT: Iterate through all active registered group members with auto-snipe enabled
-      try {
-        const activeUsers = await getActiveAutoSnipeUsers();
-        if (activeUsers.length > 0) {
-          console.log(`🤖 [AUTO-SNIPER ENGAGED] Executing auto-snipe fan-out for ${activeUsers.length} active trader(s) on $${candidate.tokenSymbol}...`);
-
-          for (const user of activeUsers) {
-            try {
-              // 0. Auto-Snipe Guard: If sniping is NOT enabled, no funds are allocated for trading!
-              if (!user.autoSnipeEnabled) {
-                continue;
-              }
-
-              // 1. JIT Access Check: Ensure user is still an active member of the group
-              const membership = await verifyGroupMembership(user.telegramUserId);
-              if (!membership.isMember) {
-                console.log(`🔒 [JIT Check] User ${user.telegramUserId} is no longer in group. Purging access & skipping...`);
-                await revokeUserWalletAndAccess(user.telegramUserId, 'JIT auto-snipe verification failed');
-                continue;
-              }
-
-              // 2. Dynamic $10.00 USD entry sizing rule
-              const fixedUsd = user.fixedTradeSizeUsd || 10.0;
-              const tradeSol = await getSolForFixedUsd(fixedUsd);
-
-              // 3. Balance Check: Only proceed if user has deposited funds sufficient for the trade
-              if (!user.solanaWallet) continue;
-              const solBal = await fetchUserSolBalance(user.solanaWallet);
-              if (solBal < tradeSol) {
-                console.log(`⏸️ [Auto-Snipe Skipped] User ${user.telegramUserId} balance is ${solBal.toFixed(4)} SOL (< ${tradeSol.toFixed(4)} SOL needed). No funds allocated.`);
-                continue;
-              }
-
-              // 4. Decrypt user's private key
-              let userKeypair: any = null;
-              if (user.encryptedSecret && user.encryptionIv && user.encryptionTag) {
-                userKeypair = decryptUserKeypair(user.encryptedSecret, user.encryptionIv, user.encryptionTag);
-              }
-
-              // 5. Execute individual snipe trade using their deposited funds
-              const snipeRes = await executeUserSnipeTrade(
-                {
-                  userId: user.telegramUserId,
-                  telegramChatId: user.telegramChatId || user.telegramUserId,
-                  keypair: userKeypair,
-                  slippageBps: Math.round((user.maxSlippagePercent || 15) * 100),
-                  priorityFeeLamports: user.priorityFeeLamports || 100_000,
-                },
-                candidate.tokenMint,
-                tradeSol,
-                candidate.tokenSymbol,
-                candidate.priceUsd
-              );
-
-              // 5. ROUTE NOTIFICATION STRICTLY TO USER'S PRIVATE DM
-              await dispatchSnipeNotification(snipeRes, user.telegramChatId || user.telegramUserId);
-            } catch (userSnipeErr: any) {
-              console.warn(`⚠️ Auto-snipe failed for user ${user.telegramUserId}:`, userSnipeErr.message);
-              // Send private failure alert to user DM only
-              const dmChatId = user.telegramChatId || user.telegramUserId;
-              if (dmChatId && env.TELEGRAM_BOT_TOKEN && !env.TELEGRAM_BOT_TOKEN.includes('dummy')) {
-                const { bot } = await import('./telegram.js');
-                bot.sendMessage(
-                  dmChatId,
-                  `⚠️ <b>Auto-Snipe Notice:</b> Could not snipe $${candidate.tokenSymbol}: ${userSnipeErr.message}`,
-                  { parse_mode: 'HTML' }
-                ).catch(() => {});
-              }
-            }
-          }
-        }
-      } catch (snipeErr: any) {
-        console.warn('⚠️ Multi-user auto-sniper fan-out notice:', snipeErr.message);
-      }
+    // This service is monitoring-only. No wallet checks, auto-snipe fan-out, or trade execution occurs.
+    if (candidate.slmVerdict?.viabilitySignal === 'NO_GO') {
+      console.log(`🛑 [SLM QUALITY GATE BLOCKED] $${candidate.tokenSymbol}: ${candidate.slmVerdict.verdictReason || 'Risk mitigation flags'}.`);
     }
 
     newAlertsDispatched++;
@@ -923,49 +844,7 @@ export async function processSingleTrendingToken(
     broadcastNewTrending(candidate);
   } catch {}
 
-  // 5. Multi-User Auto-Snipe Fan-Out (Real funded wallets)
-  const isSlmBlocked = candidate.slmVerdict && candidate.slmVerdict.viabilitySignal === 'NO_GO';
-  if (!isSlmBlocked) {
-    try {
-      const activeUsers = await getActiveAutoSnipeUsers();
-      if (activeUsers.length > 0) {
-        for (const user of activeUsers) {
-          if (!user.autoSnipeEnabled || !user.solanaWallet) continue;
-          const membership = await verifyGroupMembership(user.telegramUserId);
-          if (!membership.isMember) continue;
-
-          const fixedUsd = user.fixedTradeSizeUsd || 10.0;
-          const tradeSol = await getSolForFixedUsd(fixedUsd);
-          const solBal = await fetchUserSolBalance(user.solanaWallet);
-          if (solBal < tradeSol) continue;
-
-          let userKeypair: any = null;
-          if (user.encryptedSecret && user.encryptionIv && user.encryptionTag) {
-            userKeypair = decryptUserKeypair(user.encryptedSecret, user.encryptionIv, user.encryptionTag);
-          }
-
-          const snipeRes = await executeUserSnipeTrade(
-            {
-              userId: user.telegramUserId,
-              telegramChatId: user.telegramChatId || user.telegramUserId,
-              keypair: userKeypair,
-              slippageBps: Math.round((user.maxSlippagePercent || 15) * 100),
-              priorityFeeLamports: user.priorityFeeLamports || 100_000,
-            },
-            candidate.tokenMint,
-            tradeSol,
-            candidate.tokenSymbol,
-            candidate.priceUsd
-          );
-
-          await dispatchSnipeNotification(snipeRes, user.telegramChatId || user.telegramUserId);
-        }
-      }
-    } catch (snipeErr: any) {
-      console.warn('Auto-snipe fan-out notice:', snipeErr.message);
-    }
-  }
-
+  // Alert ingestion and monitoring only. No wallet access or simulated/live trade execution.
   inMemoryDailyCount++;
   inMemoryAlertedMints.add(candidate.tokenMint);
   lastAlertTimeMs = Date.now();
