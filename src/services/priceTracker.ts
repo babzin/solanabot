@@ -10,7 +10,6 @@ import {
   PricePumpMilestoneData,
 } from './telegram.js';
 import { notifyFlopObserved } from './lossLearner.js';
-import { checkPaperPositionsTpSl } from './paperTrading.js';
 import { getActiveTrackedTokens, updateTokenPriceAndMilestones } from './earlyTokenStore.js';
 
 let priceTrackerTimer: NodeJS.Timeout | null = null;
@@ -101,13 +100,6 @@ export async function checkPriceMilestones(): Promise<number> {
           }
         } catch (tpslErr: any) {
           console.warn('⚠️ Multi-user TP/SL check error:', tpslErr.message);
-        }
-
-        // Check autonomous $1,000 Paper Trading TP/SL and Trailing Stop-Loss
-        try {
-          await checkPaperPositionsTpSl(token.tokenMint, currentPriceUsd, pair);
-        } catch (paperTpSlErr: any) {
-          console.warn('⚠️ Paper TP/SL check error:', paperTpSlErr.message);
         }
 
         // --- CHECK A: +50% PUMP MILESTONES (+50%, +100%, +150%, +200%, +250%...) ---
