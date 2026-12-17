@@ -3,7 +3,6 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { env } from '../config/env.js';
 import { bot, safeSendTelegramMessage } from './telegram.js';
-import { getPaperPortfolioSummary } from './paperTrading.js';
 import { getTokensForDate } from './earlyTokenStore.js';
 import { prisma } from './db.js';
 
