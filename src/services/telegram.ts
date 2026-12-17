@@ -843,7 +843,7 @@ export function initTelegramCommands(): void {
   };
 
   // /start, start, /menu, /dashboard, /help (supports deep-linking: /start <payload>)
-  onTextCmd(/\/start(?:\s+(.+))?|🚀 \/start|🚀 Start|^\/?start$|^\/?menu$|^\/?dashboard$|^\/?help$/i, async (msg, match) => {
+  onTextCmd(/\/start(?:\s+(.+))?|🚀 \/start|🚀 Start|^\/?start$|^\/?menu$/i, async (msg, match) => {
     const payload = match?.[1]?.trim();
     const userId = String(msg.from?.id || msg.chat.id);
 
@@ -1092,24 +1092,13 @@ export function initTelegramCommands(): void {
     }
   });
 
-  // /wallet, /balance, /connect, or "💰 Wallet"
-  onTextCmd(/\/wallet|\/balance|\/connect|💰 Wallet|Balance/i, async (msg) => {
-    const isGroup = msg.chat.type === 'group' || msg.chat.type === 'supergroup';
-    if (isGroup) {
-      await bot.deleteMessage(msg.chat.id, msg.message_id).catch(() => {});
-      const botUser = env.TELEGRAM_BOT_USERNAME || 'MySolanaSBot';
-      const warnMsg = await bot.sendMessage(
-        msg.chat.id,
-        `🔒 <b>@${msg.from?.username || msg.from?.first_name || 'Trader'}</b>, please manage your sniper wallet in private DM to keep your keys safe:\n👉 <a href="https://t.me/${botUser}?start=connect">Open Private Wallet Dashboard</a>`,
-        { parse_mode: 'HTML', disable_web_page_preview: true }
-      );
-      setTimeout(() => {
-        bot.deleteMessage(msg.chat.id, warnMsg.message_id).catch(() => {});
-      }, 20_000);
-      return;
-    }
-
-    await sendUserWalletDashboard(msg.chat.id, String(msg.from?.id || msg.chat.id));
+  // Legacy wallet commands remain as a clear compatibility notice only.
+  onTextCmd(/^\/wallet(?:@\w+)?$|^\/balance(?:@\w+)?$|^\/connect(?:@\w+)?$/i, async (msg) => {
+    await bot.sendMessage(
+      msg.chat.id,
+      'Wallet connection, balance management, deposits and withdrawals are unavailable. SolanaBot is a monitoring-only service.',
+      { parse_mode: 'HTML' }
+    );
   });
 
   // Legacy withdrawal command is explicitly disabled.
@@ -1118,7 +1107,7 @@ export function initTelegramCommands(): void {
   });
 
   // /help or monitoring guide
-  onTextCmd(/\/help|❓ Help/i, async (msg) => {
+  onTextCmd(/^\/help(?:@\w+)?$|^❓ Help$/i, async (msg) => {
     await bot.sendMessage(
       msg.chat.id,
       `📖 <b>SolanaBot Monitoring Guide</b>\\n\\n` +
@@ -1189,7 +1178,7 @@ export function initTelegramCommands(): void {
       '🗓️ weekly report', '🤖 ai co-pilot', '📈 price milestones',
       '⚙️ auto-snipe', '🟢 auto-snipe on', '🔴 auto-snipe off', '❓ help',
       '🚨 exit all trades', 'exit all trades', 'exit all',
-      '🚀 /start', '🚀 start', '📊 admin analytics', '💼 set fee wallet'
+      '🚀 /start', '🚀 start', '📊 admin analytics'
     ];
     if (knownButtons.some((b) => b === text.toLowerCase())) return;
 
@@ -1473,20 +1462,7 @@ export function initTelegramCommands(): void {
           reply_markup: { inline_keyboard: predButtons },
         });
       } else if (data === 'cmd_wallet') {
-        const isGroup = query.message?.chat?.type === 'group' || query.message?.chat?.type === 'supergroup';
-        if (isGroup) {
-          const botUser = env.TELEGRAM_BOT_USERNAME || 'MySolanaSBot';
-          const confirm = await bot.sendMessage(
-            chatId,
-            `🔒 @${query.from.username || query.from.first_name}, <a href="https://t.me/${botUser}?start=connect">open private chat to manage your sniper wallet safely</a>.`,
-            { parse_mode: 'HTML', disable_web_page_preview: true }
-          );
-          setTimeout(() => {
-            bot.deleteMessage(chatId, confirm.message_id).catch(() => {});
-          }, 15_000);
-        } else {
-          await sendUserWalletDashboard(chatId, userId, msgId);
-        }
+        await bot.sendMessage(chatId, 'Wallet connection and management are unavailable. SolanaBot is a monitoring-only service.');
       } else if (data === 'cmd_learner') {
         const { getLearnedLossDashboard } = await import('./lossLearner.js');
         const dash = getLearnedLossDashboard();
