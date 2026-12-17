@@ -1343,10 +1343,13 @@ export function initTelegramCommands(): void {
         return;
       }
       if (data === 'refresh_pinned_dashboard') {
-        await postOrUpdateGroupPinnedDashboard(false);
         try {
-          await bot.answerCallbackQuery(query.id, { text: '✅ Pinned dashboard updated!', show_alert: false });
-        } catch {}
+          await postOrUpdateGroupPinnedDashboard(false);
+          await bot.answerCallbackQuery(query.id, { text: '✅ Monitoring dashboard refreshed.', show_alert: false });
+        } catch (error: any) {
+          console.warn('Pinned dashboard refresh failed:', error?.message || error);
+          await bot.answerCallbackQuery(query.id, { text: 'Could not refresh the dashboard. Please try again.', show_alert: true }).catch(() => {});
+        }
         return;
       }
 
