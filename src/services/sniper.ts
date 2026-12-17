@@ -162,7 +162,9 @@ try {
     let removedLegacySimulation = false;
     for (const [k, v] of Object.entries(parsed)) {
       const original = v as SnipedPosition[];
-      const cleanPositions = original.filter((pos) => pos.isSimulated !== true);
+      const cleanPositions = original.filter(
+        (pos) => (pos as SnipedPosition & { isSimulated?: boolean }).isSimulated !== true,
+      );
       if (cleanPositions.length !== original.length) removedLegacySimulation = true;
       if (cleanPositions.length > 0) inMemoryUserPositions.set(k, cleanPositions);
       for (const pos of cleanPositions) {
