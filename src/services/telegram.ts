@@ -15,13 +15,6 @@ import {
   handleSendDashboardToDm,
   postOrUpdateGroupPinnedDashboard,
 } from './groupPinnedDashboard.js';
-import {
-  getAdminAnalyticsSummary,
-  setAdminFeeWallet,
-  getAdminFeeWallet,
-  isValidSolanaAddress,
-  sweepServerFeesToAdmin,
-} from './adminConfig.js';
 
 export const bot = new TelegramBot(env.TELEGRAM_BOT_TOKEN, {
   polling: {
@@ -75,9 +68,6 @@ interface CachedAdmin {
 }
 const adminCache = new Map<string, CachedAdmin>();
 const ADMIN_CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes
-
-// State tracking for admins currently inputting a fee wallet address
-export const adminAwaitingWalletInput = new Map<string, number>();
 
 /**
  * Pre-populates the cache with all current group administrators
@@ -501,9 +491,6 @@ ${flyingMoney}
       { text: '🔍 Solscan', url: `https://solscan.io/token/${pump.tokenMint}` },
     ],
     [
-      { text: '💰 Take-Profit (Sell 50%)', callback_data: `sell_quick_50_${pump.tokenMint}` },
-      { text: '🚪 Exit All (100%)', callback_data: `sell_quick_100_${pump.tokenMint}` },
-    ],
     [
       { text: '💬 Open Private DM', url: `https://t.me/${botUser}` },
     ],
@@ -561,7 +548,6 @@ from ⚡️ <a href="${chartUrl}">${signalLabel}</a>
       { text: '🔍 Solscan', url: `https://solscan.io/token/${dip.tokenMint}` },
     ],
     [
-      { text: '🛡️ Emergency Cut-Loss (Sell 100%)', callback_data: `sell_quick_100_${dip.tokenMint}` },
       { text: '💬 Open Private DM', url: `https://t.me/${botUser}` },
     ],
   ];
@@ -603,44 +589,25 @@ export async function fetchUserSolBalance(walletAddress: string): Promise<number
  * Builds rich Admin Analytics and Fee status message for owners/admins
  */
 export async function buildAdminAnalyticsMessage(): Promise<{ text: string; keyboard: any[][] }> {
-  const summary = await getAdminAnalyticsSummary();
-
-  const walletDisplay = summary.adminFeeWallet
-    ? `<code>${summary.adminFeeWallet}</code> (<a href="https://solscan.io/account/${summary.adminFeeWallet}">Solscan</a>)`
-    : `❌ <i>None configured (Tap [💼 Set Fee Wallet] below to paste address)</i>`;
+  let totalUsers = 0;
+  try {
+    totalUsers = await prisma.userPreference.count();
+  } catch (err: any) {
+    console.warn('Admin analytics user count unavailable:', err.message);
+  }
 
   const text = `
-📊 <b>ADMIN BUSINESS INTELLIGENCE & ANALYTICS</b> 🛡️
+📊 <b>ADMIN MONITORING ANALYTICS</b> 🛡️
 
-👥 <b>User Adoption & Community:</b>
-• <b>Total Registered Users:</b> <code>${summary.totalUsers}</code>
+👥 <b>Registered Users:</b> <code>${totalUsers}</code>
 
-💰 <b>Bot Fee Revenue (Money Made from Users):</b>
-• <b>Total Live Revenue:</b> <b>${summary.totalLiveFeesSol.toFixed(4)} SOL</b> (~<b>$${summary.totalLiveFeesUsd.toFixed(2)} USD</b>)
-  ├ <b>1% Trade Entry Fees:</b> <code>${summary.entryFeesSol.toFixed(4)} SOL</code> ($${summary.entryFeesUsd.toFixed(2)})
-  └ <b>15% Profit Exit Fees:</b> <code>${summary.profitFeesSol.toFixed(4)} SOL</code> ($${summary.profitFeesUsd.toFixed(2)})
-• <b>Total Transferred On-Chain:</b> <b>${summary.totalTransferredSol.toFixed(4)} SOL</b>
-
-💼 <b>Fee Destination Wallet:</b>
-${walletDisplay}
-<i>All 1% entry and 15% profit fees are transferred to this wallet address on-chain.</i>
-
-🏦 <b>Server Vault Keypair:</b>
-• <b>Address:</b> <code>${summary.serverWalletAddress}</code>
-• <b>Available Balance:</b> <code>${summary.serverWalletBalanceSol.toFixed(4)} SOL</code>
+📡 <b>Operating Mode:</b> Token discovery, monitoring, risk analysis and alerts.
+🔒 <b>Execution:</b> Trading, wallet management, fee collection and withdrawals are disabled.
   `.trim();
 
   const keyboard: any[][] = [
-    [
-      { text: '🔄 Refresh Analytics', callback_data: 'cmd_admin_analytics' },
-      { text: '💼 Set Fee Wallet', callback_data: 'cmd_admin_set_wallet' },
-    ],
-    [
-      { text: '💸 Sweep Server Balance to Fee Wallet', callback_data: 'cmd_admin_sweep_fees' },
-    ],
-    [
-      { text: '🚀 /start (Main Menu)', callback_data: 'cmd_start' },
-    ],
+    [{ text: '🔄 Refresh Analytics', callback_data: 'cmd_admin_analytics' }],
+    [{ text: '🚀 /start (Main Menu)', callback_data: 'cmd_start' }],
   ];
 
   return { text, keyboard };
@@ -796,9 +763,9 @@ export function initTelegramCommands(): void {
   const persistentReplyKeyboard = {
     keyboard: [
       [{ text: '🚀 /start' }, { text: '🏆 Top Gainers' }],
-      [{ text: '🏆 Top Gainers' }, { text: '📉 Daily Flops' }],
-      [{ text: '📈 Price Milestones' }, { text: '🗓️ Weekly Report' }],
-      [{ text: '🤖 AI Co-Pilot' }, { text: '💼 Wallet Info' }],
+      [{ text: '📉 Daily Flops' }, { text: '📈 Price Milestones' }],
+      [{ text: '🗓️ Weekly Report' }, { text: '🤖 AI Co-Pilot' }],
+      [{ text: '⚡ Scan Now' }, { text: '❓ Help' }],
     ],
     resize_keyboard: true,
     is_persistent: true,
@@ -840,7 +807,6 @@ export function initTelegramCommands(): void {
         { text: '📈 Price Milestones', callback_data: 'cmd_milestones' },
       ],
       [
-        { text: '💰 Wallet & Solscan', callback_data: 'cmd_wallet' },
         { text: '🧠 Loss Learner', callback_data: 'cmd_learner' },
       ],
       [
@@ -852,7 +818,6 @@ export function initTelegramCommands(): void {
     if (isAdmin) {
       inlineKeyboard.push([
         { text: '📊 Admin Analytics', callback_data: 'cmd_admin_analytics' },
-        { text: '💼 Set Fee Wallet', callback_data: 'cmd_admin_set_wallet' },
       ]);
     }
 
@@ -992,63 +957,6 @@ export function initTelegramCommands(): void {
     });
   });
 
-  // Admin Fee Wallet Configuration: /feewallet or /setfeewallet [address]
-  onTextCmd(/\/feewallet(?:\s+(\S+))?|\/setfeewallet(?:\s+(\S+))?/i, async (msg, match) => {
-    const userId = String(msg.from?.id || msg.chat.id);
-    const isAdmin = await isGroupAdminOrOwner(msg.chat.id, userId);
-    if (!isAdmin) {
-      await bot.sendMessage(msg.chat.id, '⛔ <b>Admin Access Required:</b> This command is restricted to bot administrators.', { parse_mode: 'HTML' });
-      return;
-    }
-
-    const rawAddr = (match?.[1] || match?.[2])?.trim();
-    if (!rawAddr) {
-      adminAwaitingWalletInput.set(userId, Date.now());
-      const cur = getAdminFeeWallet();
-      await bot.sendMessage(
-        msg.chat.id,
-        `💼 <b>CONFIGURE ADMIN FEE WALLET</b> 🎯\n\n` +
-        `Current destination: ${cur ? `<code>${cur}</code>` : '<i>None configured</i>'}\n\n` +
-        `👉 <b>Please paste your Solana wallet address</b> into this chat now:\n` +
-        `<i>(Or type /cancel to abort)</i>`,
-        {
-          parse_mode: 'HTML',
-          reply_markup: {
-            inline_keyboard: [
-              [{ text: '📊 View Analytics', callback_data: 'cmd_admin_analytics' }],
-            ],
-          },
-        }
-      );
-      return;
-    }
-
-    const res = await setAdminFeeWallet(rawAddr);
-    if (res.success) {
-      adminAwaitingWalletInput.delete(userId);
-      await bot.sendMessage(
-        msg.chat.id,
-        `✅ <b>FEE DESTINATION WALLET SAVED!</b> 💼\n\n` +
-        `• <b>Destination Address:</b> <code>${rawAddr}</code>\n` +
-        `• <b>Fees Routed:</b> 1% trade entries + 15% profitable exits\n` +
-        `• <b>Solscan:</b> <a href="https://solscan.io/account/${rawAddr}">View Account</a>\n\n` +
-        `All future fees collected will now be dispatched directly to this address on-chain.`,
-        {
-          parse_mode: 'HTML',
-          disable_web_page_preview: true,
-          reply_markup: {
-            inline_keyboard: [
-              [{ text: '📊 View Analytics', callback_data: 'cmd_admin_analytics' }],
-              [{ text: '🚀 /start (Main Menu)', callback_data: 'cmd_start' }],
-            ],
-          },
-        }
-      );
-    } else {
-      await bot.sendMessage(msg.chat.id, `⚠️ <b>Error:</b> ${res.error}`, { parse_mode: 'HTML' });
-    }
-  });
-
   // Ingest @solearlytrending signal command: /ingest <post_text_or_mint>
   onTextCmd(/\/ingest(?:\s+([\s\S]+))?/i, async (msg, match) => {
     const userId = String(msg.from?.id || msg.chat.id);
@@ -1084,15 +992,6 @@ export function initTelegramCommands(): void {
       );
     } else {
       await bot.sendMessage(msg.chat.id, `⚠️ Ingest notice: ${res.message}`, { parse_mode: 'HTML' });
-    }
-  });
-
-  // /cancel command for aborting awaiting input states
-  onTextCmd(/\/cancel/i, async (msg) => {
-    const userId = String(msg.from?.id || msg.chat.id);
-    if (adminAwaitingWalletInput.has(userId)) {
-      adminAwaitingWalletInput.delete(userId);
-      await bot.sendMessage(msg.chat.id, '👌 Fee wallet configuration cancelled.');
     }
   });
 
@@ -1201,54 +1100,6 @@ export function initTelegramCommands(): void {
       return;
     }
 
-    // Check if an admin is currently inputting a fee wallet address
-    const senderUserId = String(msg.from?.id || msg.chat.id);
-    if (adminAwaitingWalletInput.has(senderUserId)) {
-      if (text.toLowerCase() === '/cancel' || text.toLowerCase() === 'cancel') {
-        adminAwaitingWalletInput.delete(senderUserId);
-        await bot.sendMessage(msg.chat.id, '👌 Setting fee wallet was cancelled.');
-        return;
-      }
-
-      if (isValidSolanaAddress(text)) {
-        adminAwaitingWalletInput.delete(senderUserId);
-        const setRes = await setAdminFeeWallet(text);
-        if (setRes.success) {
-          await bot.sendMessage(
-            msg.chat.id,
-            `✅ <b>FEE DESTINATION WALLET CONFIGURED!</b> 💼\n\n` +
-            `• <b>Destination Address:</b> <code>${text}</code>\n` +
-            `• <b>Fees Routed:</b> 1% trade entries + 15% profitable exits\n` +
-            `• <b>Solscan:</b> <a href="https://solscan.io/account/${text}">View on Solscan</a>\n\n` +
-            `All future fees collected by the bot will now be routed directly to this wallet address.`,
-            {
-              parse_mode: 'HTML',
-              disable_web_page_preview: true,
-              reply_markup: {
-                inline_keyboard: [
-                  [{ text: '📊 View Admin Analytics', callback_data: 'cmd_admin_analytics' }],
-                  [{ text: '🚀 /start (Main Menu)', callback_data: 'cmd_start' }],
-                ],
-              },
-            }
-          );
-          return;
-        } else {
-          await bot.sendMessage(msg.chat.id, `⚠️ <b>Error:</b> ${setRes.error}`, { parse_mode: 'HTML' });
-          return;
-        }
-      } else {
-        await bot.sendMessage(
-          msg.chat.id,
-          `⚠️ <b>Invalid Solana Address:</b> "${escapeHtml(text)}"\n\n` +
-          `A Solana public key must be 32–44 base58 characters.\n` +
-          `Please paste a valid wallet address or send /cancel to abort.`,
-          { parse_mode: 'HTML' }
-        );
-        return;
-      }
-    }
-
     if (text.startsWith('/')) return;
 
     // Ignore known persistent button labels already handled by bot.onText
@@ -1308,7 +1159,6 @@ export function initTelegramCommands(): void {
           if (tokenAudit) {
             inlineKeyboard.push([
               { text: `📊 Chart $${tokenAudit.symbol}`, url: tokenAudit.dexUrl || `https://dexscreener.com/solana/${tokenAudit.mint}` },
-              { text: '🚫 Trading Disabled', callback_data: 'cmd_trade_disabled' },
             ]);
           }
         } else if (isRecQuery) {
@@ -1316,7 +1166,6 @@ export function initTelegramCommands(): void {
           for (const t of tokens.slice(0, 2)) {
             inlineKeyboard.push([
               { text: `📊 Chart $${t.tokenSymbol}`, url: `https://dexscreener.com/solana/${t.tokenMint}` },
-              { text: '🚫 Trading Disabled', callback_data: 'cmd_trade_disabled' },
             ]);
           }
         }
@@ -1403,7 +1252,6 @@ export function initTelegramCommands(): void {
         for (const t of tokens.slice(0, 3)) {
           predButtons.push([
             { text: `📊 Chart $${t.tokenSymbol}`, url: `https://dexscreener.com/solana/${t.tokenMint}` },
-            { text: '🚫 Trading Disabled', callback_data: 'cmd_trade_disabled' },
           ]);
         }
 
@@ -1528,7 +1376,6 @@ export function initTelegramCommands(): void {
         for (const t of tokens) {
           predButtons.push([
             { text: `📊 Chart $${t.tokenSymbol}`, url: `https://dexscreener.com/solana/${t.tokenMint}` },
-            { text: '🚫 Trading Disabled', callback_data: 'cmd_trade_disabled' },
           ]);
         }
         predButtons.push([
@@ -1656,74 +1503,12 @@ export function initTelegramCommands(): void {
           disable_web_page_preview: true,
           reply_markup: { inline_keyboard: adminKeyboard },
         });
-      } else if (data === 'cmd_admin_set_wallet') {
-        const isAdmin = await isGroupAdminOrOwner(chatId, userId);
-        if (!isAdmin) {
-          try {
-            await bot.answerCallbackQuery(query.id, { text: '⛔ Admin access required.', show_alert: true });
-          } catch {}
-          return;
-        }
-        adminAwaitingWalletInput.set(userId, Date.now());
-        const currentWallet = getAdminFeeWallet();
-        const curWalletText = currentWallet
-          ? `Current destination: <code>${currentWallet}</code>\n\n`
-          : `Current destination: <i>None configured</i>\n\n`;
-
-        await bot.sendMessage(
-          chatId,
-          `💼 <b>CONFIGURE ADMIN FEE WALLET</b> 🎯\n\n` +
-          curWalletText +
-          `Whenever users trade with the bot, collected fees are automatically transferred to this address:\n` +
-          `• <b>1% Fee</b> on every user trade entry\n` +
-          `• <b>15% Fee</b> on profitable trade exits\n\n` +
-          `👉 <b>Please paste your Solana wallet address</b> (Phantom, Solflare, Ledger, etc.) directly into this chat:\n\n` +
-          `<i>(Or type /cancel to abort)</i>`,
-          {
-            parse_mode: 'HTML',
-            reply_markup: {
-              inline_keyboard: [
-                [{ text: '❌ Cancel', callback_data: 'cmd_admin_cancel_wallet' }],
-                [{ text: '📊 Back to Analytics', callback_data: 'cmd_admin_analytics' }],
-              ],
-            },
-          }
-        );
-      } else if (data === 'cmd_admin_cancel_wallet') {
-        adminAwaitingWalletInput.delete(userId);
-        try {
-          await bot.answerCallbackQuery(query.id, { text: 'Cancelled.', show_alert: false });
-        } catch {}
-        await bot.sendMessage(chatId, '👌 Setting fee wallet was cancelled.');
-      } else if (data === 'cmd_admin_sweep_fees') {
-        const isAdmin = await isGroupAdminOrOwner(chatId, userId);
-        if (!isAdmin) {
-          try {
-            await bot.answerCallbackQuery(query.id, { text: '⛔ Admin access required.', show_alert: true });
-          } catch {}
-          return;
-        }
-        await bot.sendMessage(chatId, '⏳ <i>Sweeping server wallet fees on-chain to configured admin wallet...</i>', { parse_mode: 'HTML' });
-        const sweepRes = await sweepServerFeesToAdmin();
-        if (sweepRes.success) {
-          await bot.sendMessage(
-            chatId,
-            `✅ <b>FEE SWEEP SUCCESSFUL!</b> 💸\n\n` +
-            `• <b>Transferred:</b> <code>${sweepRes.solTransferred} SOL</code>\n` +
-            `• <b>Transaction:</b> <a href="https://solscan.io/tx/${sweepRes.signature}">View on Solscan</a>`,
-            {
-              parse_mode: 'HTML',
-              disable_web_page_preview: true,
-              reply_markup: {
-                inline_keyboard: [
-                  [{ text: '📊 Refresh Analytics', callback_data: 'cmd_admin_analytics' }],
-                ],
-              },
-            }
-          );
-        } else {
-          await bot.sendMessage(chatId, `⚠️ <b>Fee sweep notice:</b> ${escapeHtml(sweepRes.error || 'Unknown error')}`, { parse_mode: 'HTML' });
-        }
+      } else if (data === 'cmd_admin_set_wallet' || data === 'cmd_admin_sweep_fees' || data === 'cmd_admin_cancel_wallet') {
+        await bot.sendMessage(chatId, 'Fee-wallet configuration and transfers are unavailable. SolanaBot is operating in monitoring-only mode.');
+      } else if (data?.startsWith('sell_quick_')) {
+        await bot.sendMessage(chatId, 'Trade controls have been removed. This bot only monitors tokens and sends alerts.');
+      } else {
+        await bot.sendMessage(chatId, 'This button is no longer available. Please open /start for the current menu.');
       }
     } catch (err: any) {
       console.warn('Callback query error:', err.message);
