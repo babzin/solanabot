@@ -534,7 +534,7 @@ export async function dispatchEarlyTrendingAlert(
       { text: '🔍 Solscan', url: `https://solscan.io/token/${candidate.tokenMint}` },
     ],
     [
-      { text: '⚡ Snipe $10 (Private DM)', url: `https://t.me/${botUser}?start=snipe_${candidate.tokenMint}` },
+      { text: '🔍 Audit Token', url: `https://t.me/${botUser}?start=${candidate.tokenMint}` },
       { text: '💬 Open Private DM', url: `https://t.me/${botUser}` },
     ],
   ];
@@ -2020,7 +2020,7 @@ export function initTelegramCommands(): void {
           if (tokenAudit) {
             inlineKeyboard.push([
               { text: `📊 Chart $${tokenAudit.symbol}`, url: tokenAudit.dexUrl || `https://dexscreener.com/solana/${tokenAudit.mint}` },
-              { text: `⚡ Snipe $${tokenAudit.symbol} (0.1 SOL)`, callback_data: `snipe_quick_0.1_${tokenAudit.mint}` },
+              { text: '🚫 Trading Disabled', callback_data: 'cmd_trade_disabled' },
             ]);
           }
         } else if (isRecQuery) {
@@ -2028,7 +2028,7 @@ export function initTelegramCommands(): void {
           for (const t of tokens.slice(0, 2)) {
             inlineKeyboard.push([
               { text: `📊 Chart $${t.tokenSymbol}`, url: `https://dexscreener.com/solana/${t.tokenMint}` },
-              { text: `⚡ Snipe $${t.tokenSymbol}`, callback_data: `snipe_quick_0.1_${t.tokenMint}` },
+              { text: '🚫 Trading Disabled', callback_data: 'cmd_trade_disabled' },
             ]);
           }
         }
@@ -2115,7 +2115,7 @@ export function initTelegramCommands(): void {
         for (const t of tokens.slice(0, 3)) {
           predButtons.push([
             { text: `📊 Chart $${t.tokenSymbol}`, url: `https://dexscreener.com/solana/${t.tokenMint}` },
-            { text: `⚡ Snipe $${t.tokenSymbol}`, callback_data: `snipe_quick_0.1_${t.tokenMint}` },
+            { text: '🚫 Trading Disabled', callback_data: 'cmd_trade_disabled' },
           ]);
         }
 
@@ -2251,7 +2251,7 @@ export function initTelegramCommands(): void {
         for (const t of tokens) {
           predButtons.push([
             { text: `📊 Chart $${t.tokenSymbol}`, url: `https://dexscreener.com/solana/${t.tokenMint}` },
-            { text: `⚡ Snipe $${t.tokenSymbol} (0.1 SOL)`, callback_data: `snipe_quick_0.1_${t.tokenMint}` },
+            { text: '🚫 Trading Disabled', callback_data: 'cmd_trade_disabled' },
           ]);
         }
         predButtons.push([
