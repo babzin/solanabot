@@ -110,7 +110,7 @@ export function buildConstantBotGuideText(): string {
     '• Do not deposit funds or share wallet secrets with the bot.',
     '',
     '👇 <i>Tap <b>[💬 Open Private DM ➔]</b> below to configure monitoring and alerts.</i>'
-  ].join('\\n');
+  ].join('\n');
 }
 
 /**
@@ -177,7 +177,7 @@ export async function buildPerformanceReportText(userId?: string): Promise<strin
     '• External market and risk data may be incomplete or delayed.',
     '',
     '🕒 <b>Report time:</b> ' + new Date().toISOString()
-  ].join('\\n');
+  ].join('\n');
 }
 
 // Backwards-compatible export
