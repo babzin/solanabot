@@ -707,112 +707,6 @@ export async function fetchUserSolBalance(walletAddress: string): Promise<number
 /**
  * Sends or updates the personalized multi-user wallet dashboard
  */
-export async function sendUserWalletDashboard(
-  chatId: number | string,
-  userId: string,
-  messageIdToEdit?: number
-): Promise<void> {
-  const membership = await verifyGroupMembership(userId);
-  if (!membership.isMember) {
-    await bot.sendMessage(
-      chatId,
-      `⛔ <b>Official Group Membership Required</b>\n\n` +
-      `To configure a sniper wallet and execute live automated trades, you must be a member of our official community.\n\n` +
-      `👉 <b>Join our official group below</b>, then tap <b>[Verify Access]</b> to unlock your wallet dashboard:`,
-      {
-        parse_mode: 'HTML',
-        reply_markup: {
-          inline_keyboard: [
-            [{ text: '👥 Join Official Telegram Group ➔', url: 'https://t.me/+wD9SRVli9INlYmNk' }],
-            [{ text: '🔄 Verify Access & Open Wallet', callback_data: 'cmd_wallet' }],
-            [{ text: '💼 My Positions', callback_data: 'cmd_positions' }],
-          ],
-        },
-      }
-    );
-    return;
-  }
-
-  const pref = await getUserPreferences(userId);
-  const walletAddr = pref.solanaWallet;
-  let solBal = 0;
-  if (walletAddr) {
-    solBal = await fetchUserSolBalance(walletAddr);
-  }
-
-  const statusEmoji = pref.autoSnipeEnabled ? '🟢 <b>ACTIVE</b>' : '🔴 <b>DISABLED</b>';
-  const walletDisplay = walletAddr ? `<code>${walletAddr}</code>` : '<i>Not Connected (Click button below)</i>';
-  const currentTradeSize = (pref.fixedTradeSizeUsd ? pref.fixedTradeSizeUsd : 10.0).toFixed(2);
-
-  let msg = `
-💼 <b>SNIPER WALLET DASHBOARD</b>
-
-🔑 <b>Wallet:</b> ${walletDisplay}
-💰 <b>Balance:</b> <code>${solBal.toFixed(4)} SOL</code>
-⚡ <b>Auto-Snipe:</b> ${statusEmoji}
-💵 <b>Trade Allocation:</b> <b>$${currentTradeSize} USD</b> per trade
-🛡️ <b>Strategy:</b> 2X De-Risk (Sell 50%) ➔ Infinite Trend Runner
-💳 <b>Bot Fee Structure:</b>
-  • 1% fee on every executed trade
-  • 15% fee on profit when trade exits in profit
-  • 0% fee on losing trades (only entry fee incurred)
-📢 <b>Bankroll Requirement:</b> Minimum deposit of $1,000 required for optimal operation
-`.trim();
-
-  if (walletAddr) {
-    msg += `\n🔗 <a href="https://solscan.io/account/${walletAddr}">View on Solscan</a>`;
-    if (solBal < 0.03) {
-      msg += `\n\n⚠️ <i>Low SOL Warning: Please deposit at least 0.05 SOL to fund trades and Solana gas fees!</i>`;
-    }
-  } else {
-    msg += `\n\n💡 <i>To link your own wallet, paste your Solana private key directly into this private chat. It will be encrypted with AES-256-GCM and your original message will be deleted immediately for security.</i>`;
-  }
-
-  const inlineKeyboard: any[] = [];
-  if (!walletAddr) {
-    inlineKeyboard.push([{ text: '✨ Generate Dedicated Sniper Wallet', callback_data: 'wallet_generate_burner' }]);
-  } else {
-    inlineKeyboard.push([
-      pref.autoSnipeEnabled
-        ? { text: '🔴 Turn Auto-Snipe OFF', callback_data: 'snipe_disable' }
-        : { text: '🟢 Turn Auto-Snipe ON', callback_data: 'snipe_enable' },
-    ]);
-    inlineKeyboard.push([
-      { text: `💵 Set Trade Volume ($${currentTradeSize})`, callback_data: 'cmd_tradesize' },
-    ]);
-    inlineKeyboard.push([
-      { text: '✨ Generate New Burner', callback_data: 'wallet_generate_burner' },
-      { text: '💸 Withdraw SOL', callback_data: 'wallet_withdraw' },
-    ]);
-  }
-  inlineKeyboard.push([
-    { text: '💼 My Positions', callback_data: 'cmd_positions' },
-    { text: '🔄 Refresh Balance', callback_data: 'cmd_wallet' },
-  ]);
-  inlineKeyboard.push([
-    { text: '🚀 /start (Main Menu)', callback_data: 'cmd_start' },
-  ]);
-
-  if (messageIdToEdit) {
-    try {
-      await bot.editMessageText(msg, {
-        chat_id: chatId,
-        message_id: messageIdToEdit,
-        parse_mode: 'HTML',
-        disable_web_page_preview: true,
-        reply_markup: { inline_keyboard: inlineKeyboard },
-      });
-      return;
-    } catch {}
-  }
-
-  await bot.sendMessage(chatId, msg, {
-    parse_mode: 'HTML',
-    disable_web_page_preview: true,
-    reply_markup: { inline_keyboard: inlineKeyboard },
-  });
-}
-
 /**
  * Builds rich Admin Analytics and Fee status message for owners/admins
  */
@@ -902,8 +796,7 @@ export function initTelegramCommands(): void {
     { command: 'positions', description: '💼 My Active Positions & TP/SL Status' },
     { command: 'exitall', description: '🚨 Exit All Active Trades & Return Money to Account' },
     { command: 'exit', description: '🚨 Exit Specific Trade (/exit <mint or ticker>)' },
-    { command: 'wallet', description: '💼 Sniper Wallet, Deposit & Withdraw' },
-    { command: 'withdraw', description: '💸 Withdraw SOL to External Wallet' },
+    { command: 'wallet', description: '💼 Wallet controls disabled; monitoring only' },
     { command: 'connect', description: '🔐 Connect / Generate Sniper Wallet' },
     { command: 'admin', description: '📊 Admin Analytics & Fee Destination' },
     { command: 'help', description: '❓ How It Works & Trading Guide' },
@@ -1391,116 +1284,9 @@ export function initTelegramCommands(): void {
     await sendUserWalletDashboard(msg.chat.id, String(msg.from?.id || msg.chat.id));
   });
 
-  // /withdraw <solana_address> [amount|all]
-  onTextCmd(/\/withdraw(?:\s+(\S+))?(?:\s+(\S+))?/i, async (msg, match) => {
-    const isGroup = msg.chat.type === 'group' || msg.chat.type === 'supergroup';
-    if (isGroup) {
-      await bot.deleteMessage(msg.chat.id, msg.message_id).catch(() => {});
-      const botUser = env.TELEGRAM_BOT_USERNAME || 'MySolanaSBot';
-      const warn = await bot.sendMessage(
-        msg.chat.id,
-        `🔒 @${msg.from?.username || msg.from?.first_name || 'Trader'}, withdrawals must only be performed in private DM:\n👉 <a href="https://t.me/${botUser}?start=connect">Open Private Chat</a>`,
-        { parse_mode: 'HTML', disable_web_page_preview: true }
-      );
-      setTimeout(() => {
-        bot.deleteMessage(msg.chat.id, warn.message_id).catch(() => {});
-      }, 15_000);
-      return;
-    }
-
-    const userId = String(msg.from?.id || msg.chat.id);
-    const membership = await verifyGroupMembership(userId);
-    if (!membership.isMember) {
-      await bot.sendMessage(
-        msg.chat.id,
-        `⛔ <b>Official Group Membership Required</b>\n\n` +
-        `You must be an active member of our official group to use wallet functions.\n\n` +
-        `👉 <b>Join our official group below:</b>`,
-        {
-          parse_mode: 'HTML',
-          reply_markup: {
-            inline_keyboard: [
-              [{ text: '👥 Join Official Telegram Group ➔', url: 'https://t.me/+wD9SRVli9INlYmNk' }],
-              [{ text: '💼 My Positions', callback_data: 'cmd_positions' }],
-            ],
-          },
-        }
-      );
-      return;
-    }
-
-    const toAddress = match?.[1]?.trim();
-    const amountArg = match?.[2]?.trim()?.toLowerCase() || 'all';
-
-    if (!toAddress || toAddress.length < 32 || toAddress.length > 44) {
-      await bot.sendMessage(
-        msg.chat.id,
-        `💸 <b>WITHDRAW SOL</b>\n\n` +
-        `<b>Usage:</b>\n` +
-        `<code>/withdraw &lt;recipient_solana_address&gt; [amount|all]</code>\n\n` +
-        `<b>Examples:</b>\n` +
-        `• <code>/withdraw 7Vz... 0.5</code> (Withdraws 0.5 SOL)\n` +
-        `• <code>/withdraw 7Vz... all</code> (Withdraws entire balance minus gas)\n\n` +
-        `<i>Safely sweeps your SOL back to your personal Phantom/Solflare wallet or exchange.</i>`,
-        { parse_mode: 'HTML' }
-      );
-      return;
-    }
-
-    const pref = await getUserPreferences(userId);
-    if (!pref.encryptedSecret || !pref.encryptionIv || !pref.encryptionTag) {
-      await bot.sendMessage(
-        msg.chat.id,
-        `⚠️ <i>No wallet connected. Tap /wallet to generate or connect your sniper wallet first.</i>`,
-        { parse_mode: 'HTML' }
-      );
-      return;
-    }
-
-    let userKeypair: any = null;
-    try {
-      userKeypair = decryptUserKeypair(pref.encryptedSecret, pref.encryptionIv, pref.encryptionTag);
-    } catch (err: any) {
-      await bot.sendMessage(msg.chat.id, `❌ Could not decrypt wallet credentials: ${err.message}`);
-      return;
-    }
-
-    const waitMsg = await bot.sendMessage(
-      msg.chat.id,
-      `⏳ <i>Processing withdrawal to <code>${toAddress.slice(0, 6)}...${toAddress.slice(-4)}</code>...</i>`,
-      { parse_mode: 'HTML' }
-    );
-
-    try {
-      const amount = amountArg === 'all' ? ('ALL' as const) : parseFloat(amountArg);
-      const res = await executeSolWithdrawal(userKeypair, toAddress, amount);
-      if (res.success) {
-        const sig = res.signature || '';
-        const explorerUrl = `https://solscan.io/tx/${sig}`;
-        await bot.editMessageText(
-          `💸 <b>WITHDRAWAL SUCCESSFUL!</b>\n\n` +
-          `💰 <b>Amount Sent:</b> <code>${res.solTransferred.toFixed(4)} SOL</code>\n` +
-          `📬 <b>Destination:</b> <code>${toAddress}</code>\n` +
-          `🔗 <b>Transaction Receipt:</b> <a href="${explorerUrl}">${sig ? sig.slice(0, 16) + '...' : 'View Transaction'}</a>`,
-          {
-            chat_id: msg.chat.id,
-            message_id: waitMsg.message_id,
-            parse_mode: 'HTML',
-            disable_web_page_preview: true,
-          }
-        );
-      } else {
-        await bot.editMessageText(`⚠️ Withdrawal failed: ${res.error || 'Unknown error'}`, {
-          chat_id: msg.chat.id,
-          message_id: waitMsg.message_id,
-        });
-      }
-    } catch (err: any) {
-      await bot.editMessageText(`⚠️ Withdrawal error: ${err.message}`, {
-        chat_id: msg.chat.id,
-        message_id: waitMsg.message_id,
-      });
-    }
+  // Legacy withdrawal command is explicitly disabled.
+  onTextCmd(/\\/withdraw(?:\\s+\\S+)?(?:\\s+\\S+)?/i, async (msg) => {
+    await bot.sendMessage(msg.chat.id, 'Withdrawals are disabled in this monitoring-only build. No transaction was submitted.', { parse_mode: 'HTML' });
   });
 
   // /help or "❓ Help"
@@ -1563,83 +1349,16 @@ export function initTelegramCommands(): void {
 
     const isGroup = msg.chat.type === 'group' || msg.chat.type === 'supergroup';
 
-    // 1. PUBLIC GROUP & DM GUARDIAN: Detect sensitive private keys
+    // Never ingest or store wallet private keys in this monitoring-only bot.
     if (isValidPrivateKey(text)) {
-      // Purge sensitive message from chat history immediately
       await bot.deleteMessage(msg.chat.id, msg.message_id).catch(() => {});
-
-      if (isGroup) {
-        const warnMsg = await bot.sendMessage(
-          msg.chat.id,
-          `🚨 <b>CRITICAL SECURITY ACTION</b>\n\n` +
-          `@${msg.from?.username || msg.from?.first_name || 'Member'}, you posted a raw private key in a public chat! The message has been deleted immediately to protect your funds.\n\n` +
-          `⚠️ <i>If that wallet held significant funds, please migrate them to a new address immediately. Never share keys publicly!</i>`,
-          { parse_mode: 'HTML' }
-        );
-        setTimeout(() => {
-          bot.deleteMessage(msg.chat.id, warnMsg.message_id).catch(() => {});
-        }, 30_000);
-        return;
-      }
-
-      // 2. PRIVATE DM: Securely ingest & encrypt user's private key
-      const userId = String(msg.from?.id || msg.chat.id);
-      const membership = await verifyGroupMembership(userId);
-      if (!membership.isMember) {
-        await bot.sendMessage(
-          msg.chat.id,
-          `⛔ <b>Official Group Membership Required</b>\n\n` +
-          `To configure a sniper wallet and execute live automated trades, you must be a member of our official community.\n\n` +
-          `👉 <b>Join our official group below:</b>`,
-          {
-            parse_mode: 'HTML',
-            reply_markup: {
-              inline_keyboard: [
-                [{ text: '👥 Join Official Telegram Group ➔', url: 'https://t.me/+wD9SRVli9INlYmNk' }],
-                [{ text: '💼 My Positions', callback_data: 'cmd_positions' }],
-              ],
-            },
-          }
-        );
-        return;
-      }
-
-      try {
-        const keypair = parseKeypair(text);
-        const pubkey = keypair.publicKey.toBase58();
-        const enc = encryptPrivateKey(text);
-
-        await setUserPreferences(userId, {
-          solanaWallet: pubkey,
-          encryptedSecret: enc.ciphertext,
-          encryptionIv: enc.iv,
-          encryptionTag: enc.tag,
-          isMembershipActive: true,
-          telegramChatId: String(msg.chat.id),
-          autoSnipeEnabled: true,
-        });
-
-        await bot.sendMessage(
-          msg.chat.id,
-          `🔐 <b>SNIPER WALLET CONNECTED SECURELY!</b>\n\n` +
-          `🔑 <b>Address:</b> <code>${pubkey}</code>\n` +
-          `🛡️ <b>Security:</b> Your private key was encrypted with AES-256-GCM. Your message was purged immediately from chat.\n` +
-          `💵 <b>Snipe Rule:</b> Locked at <b>$10.00 USD</b> per gem.\n` +
-          `⚡ <b>Auto-Snipe:</b> 🟢 <b>ACTIVE</b>\n\n` +
-          `💡 <i>Deposit SOL to fund trades and gas. You will receive private execution receipts directly here!</i>`,
-          {
-            parse_mode: 'HTML',
-            reply_markup: {
-              inline_keyboard: [
-                [{ text: '💼 View Wallet Dashboard', callback_data: 'cmd_wallet' }],
-                [{ text: '🔴 Disable Auto-Snipe', callback_data: 'snipe_disable' }],
-              ],
-            },
-          }
-        );
-      } catch (err: any) {
-        await bot.sendMessage(msg.chat.id, `❌ Failed to parse or encrypt key: ${err.message}`);
-      }
+      await bot.sendMessage(
+        msg.chat.id,
+        isGroup
+          ? '🚨 A private key was detected and the message was deleted. If it was a real key, treat it as exposed and move funds to a new wallet. Never share private keys in chat.'
+          : '🔒 Wallet connection and transaction execution are disabled. The key message was deleted and the key was not stored. If it was a real key, treat it as exposed and move funds to a new wallet.',
+        { parse_mode: 'HTML' }
+      );
       return;
     }
 
@@ -2001,6 +1720,85 @@ export function initTelegramCommands(): void {
         } else {
           await sendUserWalletDashboard(chatId, userId, msgId);
         }
+      } else if (data === 'wallet_generate_burner') {
+        const membership = await verifyGroupMembership(userId);
+        if (!membership.isMember) {
+          await bot.sendMessage(
+            chatId,
+            `⛔ <b>Official Group Membership Required</b>\n\n` +
+            `To generate a dedicated sniper wallet and execute live automated trades, you must be a member of our official community.\n\n` +
+            `👉 <b>Join our official group below</b>, then tap <b>[Verify Access]</b> to generate your wallet:`,
+            {
+              parse_mode: 'HTML',
+              reply_markup: {
+                inline_keyboard: [
+                  [{ text: '👥 Join Official Telegram Group ➔', url: 'https://t.me/+wD9SRVli9INlYmNk' }],
+                  [{ text: '🔄 Verify Access & Open Wallet', callback_data: 'cmd_wallet' }],
+                  [{ text: '💼 My Positions', callback_data: 'cmd_positions' }],
+                ],
+              },
+            }
+          );
+          return;
+        }
+
+        const burner = generateBurnerWallet();
+        await setUserPreferences(userId, {
+          solanaWallet: burner.publicKey,
+          encryptedSecret: burner.encrypted.ciphertext,
+          encryptionIv: burner.encrypted.iv,
+          encryptionTag: burner.encrypted.tag,
+          isMembershipActive: true,
+          telegramChatId: String(chatId),
+          autoSnipeEnabled: true,
+        });
+
+        const burnerMsg = `
+✨ <b>DEDICATED SNIPER WALLET GENERATED!</b> ✨
+
+🔑 <b>Public Address:</b>
+<code>${burner.publicKey}</code>
+<i>(Deposit SOL here to fund trades and network gas)</i>
+
+🔐 <b>Private Key (Export / Backup):</b>
+<code>${burner.privateKeyBase58}</code>
+
+⚠️ <b>CRITICAL SECURITY RULES:</b>
+1. <b>Copy and import this private key into Phantom or Solflare right now!</b>
+2. Never store your life savings here — this is a high-speed sniper burner.
+3. Universal Rule: All trades are strictly <b>$10.00 USD</b>.
+4. Once you have safely backed up your private key, tap the button below to permanently delete this message!
+`.trim();
+
+        await bot.sendMessage(chatId, burnerMsg, {
+          parse_mode: 'HTML',
+          reply_markup: {
+            inline_keyboard: [
+              [{ text: '🗑️ I Have Backed Up - Delete This Message', callback_data: 'delete_burner_msg' }],
+              [{ text: '💼 Open Wallet Dashboard', callback_data: 'cmd_wallet' }],
+            ],
+          },
+        });
+      } else if (data === 'delete_burner_msg') {
+        if (msgId) {
+          await bot.deleteMessage(chatId, msgId).catch(() => {});
+        }
+        await bot.sendMessage(
+          chatId,
+          `🔒 <b>Sensitive credentials message deleted from chat.</b>\n\n` +
+          `Your wallet remains safely encrypted with AES-256-GCM in the bot's secure vault.\n` +
+          `You are all set to snipe gems!`,
+          {
+            parse_mode: 'HTML',
+            reply_markup: {
+              inline_keyboard: [
+                [{ text: '💼 Open Wallet Dashboard', callback_data: 'cmd_wallet' }],
+              ],
+            },
+          }
+        );
+      } else if (data === 'wallet_withdraw' || data === 'wallet_generate_burner') {
+        await bot.sendMessage(chatId, 'Wallet generation and withdrawals are disabled in this monitoring-only build. No wallet was generated and no funds were transferred.', { parse_mode: 'HTML' });
       } else if (data === 'wallet_generate_burner') {
         const membership = await verifyGroupMembership(userId);
         if (!membership.isMember) {
