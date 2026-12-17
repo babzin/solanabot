@@ -2833,37 +2833,11 @@ async function handlePriceMilestonesCommand(chatId: number | string): Promise<vo
     }
 
     if (tokens.length === 0) {
-      const { getPaperPortfolioSummary } = await import('./paperTrading.js');
-      const paperSummary = await getPaperPortfolioSummary();
-      if (paperSummary.activePositions.length > 0) {
-        isPaperMilestone = true;
-        tokens = paperSummary.activePositions.map((pos) => {
-          const curPrice = pos.currentPriceUsd || pos.entryPriceUsd;
-          const gainPct = pos.entryPriceUsd > 0
-            ? ((curPrice - pos.entryPriceUsd) / pos.entryPriceUsd) * 100
-            : 0;
-          const topMilestone = Math.max(0, Math.floor(gainPct / 50) * 50);
-          const dipMilestone = gainPct < 0 ? Math.floor(gainPct / 50) * 50 : 0;
-          return {
-            tokenMint: pos.tokenMint,
-            tokenSymbol: pos.tokenSymbol,
-            entryPriceUsd: pos.entryPriceUsd,
-            lastAlertedPriceUsd: curPrice,
-            lastMilestonePct: topMilestone,
-            lastDipMilestonePct: dipMilestone,
-            dexUrl: pos.dexUrl || `https://dexscreener.com/solana/${pos.tokenMint}`,
-            pairAddress: null,
-          };
-        });
-      }
-    }
-
-    if (tokens.length === 0) {
       await bot.sendMessage(
         chatId,
-        `📈 <b>Price Milestone Trackers ($1,000 Model Baseline)</b> 🎯\n\n` +
+        `📈 <b>Price Milestone Trackers</b> 🎯\n\n` +
           `ℹ️ <b>Awaiting Active Breakout Gems</b>\n` +
-          `<i>The bot scans DexScreener continuously. As soon as a gem is sniped in the $1,000 Paper Model Portfolio, its real-time +50% pumps and -50% dips will appear here!</i>`,
+          `<i>The monitoring service tracks discovered tokens and reports their market-price milestones. Trading and simulated portfolios are disabled.</i>`,
         {
           parse_mode: 'HTML',
           reply_markup: {
