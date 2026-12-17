@@ -135,7 +135,6 @@ export function buildConstantBotGuideKeyboard(): any {
  * Builds the 6-Hour Community Performance & PnL Report text.
  * Displays:
  * 1. Wins, losses, win rate, realized PnL
- * 2. Hypothetical $1,000 baseline starting capital simulation
  * 3. Personalized live status (if viewed in private DM)
  */
 export async function buildPerformanceReportText(userId?: string): Promise<string> {
