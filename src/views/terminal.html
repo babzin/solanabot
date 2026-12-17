@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Soul Terminal — Solana Early Trending & Autonomous Sniping Terminal</title>
-  <meta name="description" content="State-of-the-art Solana memecoin intelligence, early trending radar, on-chain bundle forensics, and 1-click execution terminal.">
+  <title>Soul Terminal — Solana Token Monitoring Terminal</title>
+  <meta name="description" content="Solana token discovery, market monitoring, on-chain risk analysis and alerting. Trading execution is disabled.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -592,116 +592,6 @@
       box-shadow: 0 0 8px var(--cyan-glow);
     }
 
-    /* 1-Click Fast Sniping Widget */
-    .sniper-widget {
-      background: linear-gradient(180deg, rgba(20, 30, 50, 0.4), rgba(10, 15, 26, 0.6));
-      border: 1px solid rgba(0, 240, 255, 0.2);
-      border-radius: 12px;
-      padding: 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-
-    .sniper-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-
-    .sniper-title {
-      font-size: 13px;
-      font-weight: 700;
-      color: var(--cyan);
-      letter-spacing: 0.5px;
-      text-transform: uppercase;
-    }
-
-    .presets-row {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 6px;
-    }
-
-    .btn-preset {
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid var(--border-color);
-      color: var(--text-main);
-      padding: 8px;
-      border-radius: 6px;
-      font-family: 'JetBrains Mono', monospace;
-      font-weight: 700;
-      font-size: 12px;
-      cursor: pointer;
-      transition: all 0.2s;
-    }
-
-    .btn-preset:hover, .btn-preset.active {
-      background: rgba(0, 240, 255, 0.15);
-      border-color: var(--cyan);
-      color: var(--cyan);
-    }
-
-    .sniper-input-row {
-      display: flex;
-      gap: 8px;
-    }
-
-    .sniper-input {
-      flex: 1;
-      background: rgba(0, 0, 0, 0.4);
-      border: 1px solid var(--border-color);
-      border-radius: 6px;
-      padding: 8px 12px;
-      color: #fff;
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 13px;
-    }
-
-    .sniper-input:focus {
-      outline: none;
-      border-color: var(--cyan);
-    }
-
-    .snipe-strategy-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      font-size: 11px;
-      color: var(--text-muted);
-    }
-
-    .tp-badge {
-      color: var(--green);
-      font-weight: 600;
-    }
-
-    .btn-execute-snipe {
-      background: linear-gradient(135deg, #00f0ff, #0099ff);
-      color: #050b14;
-      font-weight: 800;
-      font-size: 15px;
-      padding: 12px;
-      border: none;
-      border-radius: 8px;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      transition: all 0.2s;
-      box-shadow: 0 0 16px rgba(0, 240, 255, 0.3);
-    }
-
-    .btn-execute-snipe:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 0 24px rgba(0, 240, 255, 0.5);
-    }
-
-    .btn-execute-snipe:active {
-      transform: translateY(0);
-    }
-
     /* Modal / Toast Notifications */
     .toast-container {
       position: fixed;
@@ -751,12 +641,12 @@
       <span class="brand-logo">👻</span>
       <div>
         <div class="brand-title">SOUL TERMINAL</div>
-        <div class="brand-sub">EARLY TRENDING &amp; EXECUTION ENGINE</div>
+        <div class="brand-sub">TOKEN MONITORING &amp; RISK ANALYSIS</div>
       </div>
     </a>
 
     <div class="header-stats">
-      <div class="stat-pill online">SOLANA MAINNET</div>
+      <div class="stat-pill online">SOLANA MONITORING</div>
       <div class="stat-pill">⚡ 2,480 TPS</div>
       <div class="stat-pill" id="sol-price-pill">SOL: $145.00</div>
       <div class="stat-pill" id="daily-quota-pill">💎 28/45 GEMS TODAY</div>
@@ -852,10 +742,10 @@
       </div>
     </section>
 
-    <!-- RIGHT PANEL: Forensics, Bundles, Snipers & 1-Click Sniping -->
+    <!-- RIGHT PANEL: Token Forensics and Risk Analysis -->
     <section class="panel right-panel">
       <div class="panel-header">
-        <span class="panel-title">🛡️ On-Chain Forensics &amp; Snipe</span>
+        <span class="panel-title">🛡️ On-Chain Forensics &amp; Token Analysis</span>
         <span class="age-badge" style="color:var(--green); background:rgba(0,255,136,0.1);">AUDIT: SAFE</span>
       </div>
       <div class="panel-body">
@@ -945,7 +835,6 @@
 
   <script>
     let activeToken = null;
-    let selectedSolAmount = 0.1;
 
     // Toast notifications
     function showToast(msg) {
@@ -1224,16 +1113,6 @@
         showToast(`📉 <b>PULLBACK:</b> $${dip.tokenSymbol} down -${dip.dropPercent}% 🩸`);
       });
     }
-
-    // UI Event Listeners
-    document.querySelectorAll('.btn-preset').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('.btn-preset').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        selectedSolAmount = parseFloat(btn.dataset.amount);
-        document.getElementById('snipe-sol-input').value = selectedSolAmount;
-      });
-    });
 
     document.getElementById('btn-copy-mint').addEventListener('click', () => {
       if (!activeToken) return;
