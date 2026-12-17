@@ -33,15 +33,22 @@ jobs:
           node <<'NODE'
           const fs = require('node:fs');
           const html = fs.readFileSync('src/views/terminal.html', 'utf8');
-          const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)];
-          if (!scripts.length) throw new Error('No inline script blocks found in terminal HTML');
+          let cursor = 0;
           let checked = 0;
-          for (const [index, match] of scripts.entries()) {
-            if (/\bsrc\s*=/.test(match[0].slice(0, match[0].indexOf('>')))) continue;
-            new Function(match[1]);
-            checked++;
-            console.log(`Inline script ${index + 1}: syntax OK`);
+          while (true) {
+            const open = html.indexOf('<script', cursor);
+            if (open === -1) break;
+            const tagEnd = html.indexOf('>', open);
+            const close = html.indexOf('</script>', tagEnd + 1);
+            if (tagEnd === -1 || close === -1) throw new Error('Malformed script tag in terminal HTML');
+            const tag = html.slice(open, tagEnd + 1);
+            const script = html.slice(tagEnd + 1, close);
+            if (!tag.includes('src=')) {
+              new Function(script);
+              checked++;
+              console.log(`Inline script ${checked}: syntax OK`);
+            }
+            cursor = close + 9;
           }
           if (!checked) throw new Error('No inline scripts checked');
           NODE
-
