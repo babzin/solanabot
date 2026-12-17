@@ -160,13 +160,21 @@ try {
   if (fs.existsSync(USER_POSITIONS_FILE)) {
     const raw = fs.readFileSync(USER_POSITIONS_FILE, 'utf8');
     const parsed = JSON.parse(raw);
+    let removedLegacySimulation = false;
     for (const [k, v] of Object.entries(parsed)) {
-      inMemoryUserPositions.set(k, v as SnipedPosition[]);
-      for (const pos of v as SnipedPosition[]) {
+      const original = v as SnipedPosition[];
+      const cleanPositions = original.filter((pos) => pos.isSimulated !== true);
+      if (cleanPositions.length !== original.length) removedLegacySimulation = true;
+      if (cleanPositions.length > 0) inMemoryUserPositions.set(k, cleanPositions);
+      for (const pos of cleanPositions) {
         if (pos.status !== 'CLOSED') {
           activePositions.set(pos.tokenMint, pos);
         }
       }
+    }
+    if (removedLegacySimulation) {
+      console.warn('[Sniper] Removed legacy simulated positions from local runtime state.');
+      persistUserFiles();
     }
   }
 } catch {}
@@ -739,7 +747,7 @@ export async function executeUserSnipeSell(
   sellPercent: number = 100
 ): Promise<SnipeResult> {
   if (!LIVE_TRANSACTIONS_ENABLED) {
-    return { success: false, simulated: true, signature: '', solAmount: 0, tokenAmount: 0, tokenMint, error: 'Live trading is disabled in this monitoring-only build.' };
+    return { success: false, simulated: false, signature: '', solAmount: 0, tokenAmount: 0, tokenMint, error: 'Live trading is disabled in this monitoring-only build.' };
   }
   const userPref = await getUserPreferences(userId);
   let keypair: Keypair | null = null;
@@ -878,7 +886,7 @@ export async function executeUserSnipeSell(
           };
         }
       } catch (liveSellErr: any) {
-        console.warn('⚠️ Live sell attempt fell back to simulation:', liveSellErr.message);
+        console.warn('⚠️ Live sell attempt failed; no simulated sell will be created:', liveSellErr.message);
       }
     }
 
