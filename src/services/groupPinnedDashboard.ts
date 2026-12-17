@@ -86,9 +86,7 @@ function persistState(): void {
 /**
  * Builds the constant Bot Operating Guide.
  * This message is pinned once and stays permanently pinned in the public group.
- * It informs new users of the $1,000 minimum deposit for optimal operation,
- * details the core operating principles, the discrete trade volume options ($10-$50),
- * and clearly explains the fee structure (1% trade fee, 15% profit fee, 0% on loss).
+ * It describes the token monitoring, risk analysis and alerting features.
  */
 export function buildConstantBotGuideText(): string {
   const botUsername = env.TELEGRAM_BOT_USERNAME || 'MySolanaSBot';
@@ -196,7 +194,6 @@ export function buildPrivateDashboardKeyboard(): any {
     inline_keyboard: [
       [
         { text: '💼 My Positions', callback_data: 'cmd_positions' },
-        { text: '🚨 Exit All Trades', callback_data: 'cmd_exit_all' },
       ],
       [
         { text: '🏆 Top Gainers', callback_data: 'cmd_top' },
