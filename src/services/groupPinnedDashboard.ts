@@ -121,8 +121,6 @@ export function buildConstantBotGuideKeyboard(): any {
       [
         { text: '💬 Open Private DM ➔', url: `https://t.me/${botUsername}?start=dashboard` },
       ],
-      [
-      ],
     ],
   };
 }
@@ -202,7 +200,6 @@ export function buildPrivateDashboardKeyboard(): any {
       ],
       [
         { text: '🤖 AI Co-Pilot', callback_data: 'cmd_copilot' },
-        { text: '💰 Wallet Info', callback_data: 'cmd_wallet' },
       ],
       [
         { text: '🚀 Full Dashboard Menu', callback_data: 'cmd_start' },
@@ -410,7 +407,7 @@ export async function handleSendDashboardToDm(query: any): Promise<void> {
     });
 
     await bot.answerCallbackQuery(query.id, {
-      text: '📬 Performance report & PnL sent to your private DM!',
+      text: '📬 Monitoring report sent to your private DM!',
       show_alert: false,
     });
   } catch (err: any) {
