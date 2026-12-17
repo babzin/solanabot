@@ -1205,7 +1205,6 @@ export function initTelegramCommands(): void {
 
   const sendWelcomeDashboard = async (chatId: number | string, customUserId?: string) => {
     const userId = customUserId || String(chatId);
-    const pref = await getUserPreferences(userId);
     let dailyCoinCount = 0;
     try {
       const today = new Date().toISOString().slice(0, 10);
@@ -1218,7 +1217,6 @@ export function initTelegramCommands(): void {
       } catch {}
     }
 
-    const currentTradeSize = pref.fixedTradeSizeUsd || 10.0;
     const welcome = `
 ⚡ <b>Solana Token Monitoring Bot</b>
 • <b>Mode:</b> Monitoring and alerts only
@@ -1226,12 +1224,11 @@ export function initTelegramCommands(): void {
 • <b>Coins Alerted Today:</b> <code>${dailyCoinCount}</code>
 
 <i>Tap any action below:</i>
-    `    `.trim();
+    `.trim();
 
     const inlineKeyboard = [
       [
-        { text: portfolioLabel, callback_data: 'cmd_positions' },
-        { text: '🚨 Exit All Trades', callback_data: 'cmd_exit_all' },
+        { text: '💼 My Positions', callback_data: 'cmd_positions' },
       ],
       [
         { text: '🏆 Top Gainers', callback_data: 'cmd_top' },
@@ -1244,10 +1241,6 @@ export function initTelegramCommands(): void {
       [
         { text: '📈 Price Milestones', callback_data: 'cmd_milestones' },
         { text: '💼 My Positions', callback_data: 'cmd_positions' },
-      ],
-      [
-        { text: `💵 Set Trade Volume ($${currentTradeSize})`, callback_data: 'cmd_tradesize' },
-        { text: '⚙️ Auto-Snipe Settings', callback_data: 'cmd_snipe_menu' },
       ],
       [
         { text: '💰 Wallet & Solscan', callback_data: 'cmd_wallet' },
