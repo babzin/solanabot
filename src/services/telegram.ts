@@ -681,20 +681,17 @@ export function initTelegramCommands(): void {
   // Register native Telegram Command Menu
   bot.setMyCommands([
     { command: 'start', description: '🚀 Main Menu & Dashboard' },
-    { command: 'portfolio', description: '💼 $1,000 Alpha Portfolio & Live PnL' },
-    { command: 'top', description: '🏆 Daily Top Gainers & 5X-20X Hall of Fame' },
-    { command: 'flops', description: '📉 Daily Flopped Coins & Dips (-50%+)' },
-    { command: 'weekly', description: '🗓️ Weekly Cumulative Recap & PnL' },
+    { command: 'portfolio', description: '💼 Read-only legacy position history' },
+    { command: 'top', description: '🏆 Top observed token gainers' },
+    { command: 'flops', description: '📉 Observed token drawdowns' },
+    { command: 'weekly', description: '🗓️ Weekly token monitoring report' },
     { command: 'learner', description: '🧠 Adaptive Loss-Learning Feedback Engine' },
-    { command: 'ask', description: '🤖 AI Trading Co-Pilot Q&A' },
+    { command: 'ask', description: '🤖 AI token research Q&A' },
     { command: 'milestones', description: '📈 Price Milestones (+50% / -50%)' },
-    { command: 'positions', description: '💼 My Active Positions & TP/SL Status' },
-    { command: 'exitall', description: '🚨 Exit All Active Trades & Return Money to Account' },
-    { command: 'exit', description: '🚨 Exit Specific Trade (/exit <mint or ticker>)' },
-    { command: 'wallet', description: '💼 Wallet controls disabled; monitoring only' },
-    { command: 'connect', description: '🔐 Connect / Generate Sniper Wallet' },
-    { command: 'admin', description: '📊 Admin Analytics & Fee Destination' },
-    { command: 'help', description: '❓ How It Works & Trading Guide' },
+    { command: 'positions', description: '💼 Read-only position history' },
+            { command: 'wallet', description: '💼 Wallet controls disabled; monitoring only' },
+        { command: 'admin', description: '📊 Admin Analytics & Fee Destination' },
+    { command: 'help', description: '❓ Monitoring guide' },
   ]).catch((err: any) => {
     console.warn('⚠️ Could not register Telegram menu commands:', err.message);
   });
