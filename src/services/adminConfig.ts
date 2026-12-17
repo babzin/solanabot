@@ -30,8 +30,6 @@ export interface AdminConfigState {
   entryFeesUsd: number;
   profitFeesSol: number;
   profitFeesUsd: number;
-  totalModelFeesUsd: number;
-  totalModelFeesSol: number;
   totalTransferredSol: number;
   transferHistory: FeeTransferRecord[];
   lastUpdated: string;
@@ -45,8 +43,6 @@ let cachedAdminConfig: AdminConfigState = {
   entryFeesUsd: 0,
   profitFeesSol: 0,
   profitFeesUsd: 0,
-  totalModelFeesUsd: 0,
-  totalModelFeesSol: 0,
   totalTransferredSol: 0,
   transferHistory: [],
   lastUpdated: new Date().toISOString(),
@@ -154,8 +150,9 @@ export async function recordFeeRevenue(params: {
   signature?: string;
 }): Promise<void> {
   const { feeType, solAmount, usdAmount, isLive, userId, tokenMint, signature } = params;
+  if (!isLive) return; // Simulated/model fee accounting was removed with paper trading.
 
-  if (isLive) {
+  {
     cachedAdminConfig.totalLiveFeesSol = Number((cachedAdminConfig.totalLiveFeesSol + solAmount).toFixed(6));
     cachedAdminConfig.totalLiveFeesUsd = Number((cachedAdminConfig.totalLiveFeesUsd + usdAmount).toFixed(2));
 
@@ -166,9 +163,6 @@ export async function recordFeeRevenue(params: {
       cachedAdminConfig.profitFeesSol = Number((cachedAdminConfig.profitFeesSol + solAmount).toFixed(6));
       cachedAdminConfig.profitFeesUsd = Number((cachedAdminConfig.profitFeesUsd + usdAmount).toFixed(2));
     }
-  } else {
-    cachedAdminConfig.totalModelFeesSol = Number((cachedAdminConfig.totalModelFeesSol + solAmount).toFixed(6));
-    cachedAdminConfig.totalModelFeesUsd = Number((cachedAdminConfig.totalModelFeesUsd + usdAmount).toFixed(2));
   }
 
   if (signature) {
@@ -349,15 +343,12 @@ export interface AdminAnalyticsSummary {
   activeUsers: number;
   fundedUsersCount: number;
   autoSnipeUsersCount: number;
-  unfundedUsersCount: number;
   totalLiveFeesSol: number;
   totalLiveFeesUsd: number;
   entryFeesSol: number;
   entryFeesUsd: number;
   profitFeesSol: number;
   profitFeesUsd: number;
-  totalModelFeesUsd: number;
-  totalModelFeesSol: number;
   totalTransferredSol: number;
   adminFeeWallet: string | null;
   serverWalletAddress: string;
@@ -413,7 +404,6 @@ export async function getAdminAnalyticsSummary(): Promise<AdminAnalyticsSummary>
 
   // Ensure activeUsers is at least 1 if admin or model is running
   activeUsersCount = Math.max(activeUsersCount, 1);
-  const unfundedUsersCount = Math.max(0, totalUsers - fundedUsersCount);
 
   // 3. Server wallet balance
   const serverKey = getServerKeypair();
@@ -430,15 +420,12 @@ export async function getAdminAnalyticsSummary(): Promise<AdminAnalyticsSummary>
     activeUsers: activeUsersCount,
     fundedUsersCount,
     autoSnipeUsersCount,
-    unfundedUsersCount,
     totalLiveFeesSol: cachedAdminConfig.totalLiveFeesSol,
     totalLiveFeesUsd: cachedAdminConfig.totalLiveFeesUsd,
     entryFeesSol: cachedAdminConfig.entryFeesSol,
     entryFeesUsd: cachedAdminConfig.entryFeesUsd,
     profitFeesSol: cachedAdminConfig.profitFeesSol,
     profitFeesUsd: cachedAdminConfig.profitFeesUsd,
-    totalModelFeesUsd: cachedAdminConfig.totalModelFeesUsd,
-    totalModelFeesSol: cachedAdminConfig.totalModelFeesSol,
     totalTransferredSol: cachedAdminConfig.totalTransferredSol,
     adminFeeWallet: cachedAdminConfig.adminFeeWallet,
     serverWalletAddress,
