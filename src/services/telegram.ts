@@ -1536,23 +1536,31 @@ export function initTelegramCommands(): void {
       } else if (data === 'cmd_milestones') {
         await handlePriceMilestonesCommand(chatId);
       } else if (data?.startsWith('daily_card_')) {
-        const idx = parseInt(data.replace('daily_card_', ''), 10);
-        if (!isNaN(idx)) {
-          await handleEarlyTrendingCommand(chatId, idx, msgId);
+        const cardMatch = data.match(/^daily_card_(\d+)$/);
+        if (cardMatch) {
+          await handleEarlyTrendingCommand(chatId, Number(cardMatch[1]), msgId);
+        } else {
+          await bot.sendMessage(chatId, 'That token-card navigation button is invalid. Please reopen the daily report.');
         }
       } else if (data === 'daily_send_last3') {
         const today = new Date().toISOString().slice(0, 10);
-        const tokens = await prisma.earlyTrendingToken.findMany({
-          where: { alertDate: today },
-          orderBy: { dailyQuotaIndex: 'asc' },
-        });
+        let tokens: any[] = [];
+        try {
+          tokens = await prisma.earlyTrendingToken.findMany({
+            where: { alertDate: today },
+            orderBy: { dailyQuotaIndex: 'asc' },
+          });
+        } catch {
+          tokens = await getTokensForDate(today);
+        }
+        if (!tokens.length) tokens = await getTokensForDate(today);
         const last3 = tokens.slice(-3);
         if (last3.length === 0) {
-          await bot.sendMessage(chatId, 'ℹ️ <i>No coins logged yet today.</i>', { parse_mode: 'HTML' });
+          await bot.sendMessage(chatId, 'ℹ️ <i>No token alerts are available for today yet.</i>', { parse_mode: 'HTML' });
         } else {
-          for (const t of last3) {
-            const cardText = renderEarlyTrendingCardText(t);
-            const url = getDexScreenerUrl(t);
+          for (const token of last3) {
+            const cardText = renderEarlyTrendingCardText(token);
+            const url = getDexScreenerUrl(token);
             await bot.sendMessage(chatId, cardText, {
               parse_mode: 'HTML',
               disable_web_page_preview: true,
@@ -1560,7 +1568,7 @@ export function initTelegramCommands(): void {
                 inline_keyboard: [[{ text: '📊 Chart (DexScreener)', url }]],
               },
             });
-            await new Promise((r) => setTimeout(r, 400));
+            await new Promise((resolve) => setTimeout(resolve, 400));
           }
         }
       } else if (data?.startsWith('wallets_') || data === 'cmd_wallets' || data === 'cmd_discover' || data === 'cmd_filter') {
@@ -1574,9 +1582,7 @@ export function initTelegramCommands(): void {
       } else if (data === 'cmd_admin_analytics') {
         const isAdmin = await isGroupAdminOrOwner(chatId, userId);
         if (!isAdmin) {
-          try {
-            await bot.answerCallbackQuery(query.id, { text: '⛔ Admin access required.', show_alert: true });
-          } catch {}
+          await bot.sendMessage(chatId, '⛔ Admin access is required to view monitoring analytics.');
           return;
         }
         const { text: adminText, keyboard: adminKeyboard } = await buildAdminAnalyticsMessage();
@@ -1593,7 +1599,10 @@ export function initTelegramCommands(): void {
         await bot.sendMessage(chatId, 'This button is no longer available. Please open /start for the current menu.');
       }
     } catch (err: any) {
-      console.warn('Callback query error:', err.message);
+      console.warn('Callback query error:', err?.message || err);
+      try {
+        if (chatId) await bot.sendMessage(chatId, '⚠️ That action could not be completed. Please try again shortly.');
+      } catch {}
     }
   });
 
