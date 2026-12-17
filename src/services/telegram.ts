@@ -746,7 +746,7 @@ export function initTelegramCommands(): void {
 
 📌 <i>Review the pinned monitoring guide at the top of the group.</i>
 👇 <i>Open the private bot dashboard to configure alerts.</i>
-      `      `.trim();
+      `.trim();
 
       try {
         const welcomeMsg = await bot.sendMessage(msg.chat.id, welcomeText, {
@@ -1201,7 +1201,7 @@ export function initTelegramCommands(): void {
             [{ text: '💬 Open Private Monitoring Dashboard', url: `https://t.me/${botUser}?start=dashboard` }],
             [{ text: '🏆 Top Gainers', callback_data: 'cmd_top' }, { text: '📈 Price Milestones', callback_data: 'cmd_milestones' }],
           ],
-
+        },
       });
     } catch (err: any) {
       await bot.sendMessage(msg.chat.id, `⚠️ Error loading loss learner: ${err.message}`);
