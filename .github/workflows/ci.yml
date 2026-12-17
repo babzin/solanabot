@@ -28,3 +28,5 @@ jobs:
         run: npx prisma generate
       - name: TypeScript build
         run: npm run build
+      - name: Telegram and terminal button contract checks
+        run: npm run check:buttons
