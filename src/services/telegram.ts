@@ -2,35 +2,8 @@ import TelegramBot from 'node-telegram-bot-api';
 import { env } from '../config/env.js';
 import { prisma } from './db.js';
 import {
-  executeSnipeTrade,
-  executeSnipeSell,
-  executeUserSnipeTrade,
-  executeUserSnipeSell,
-  getUserAutoSnipeConfig,
-  setUserAutoSnipeConfig,
-  getUserPreferences,
-  setUserPreferences,
-  getActivePositions,
-  getAllPositions,
-  getUserActivePositions,
-  getSolForFixedUsd,
-  executeSolWithdrawal,
-  SnipeResult,
-  SnipedPosition,
-  VALID_TRADE_SIZES_USD,
-  ValidTradeSizeUsd,
-  sanitizeTradeSizeUsd,
-  isValidTradeSizeUsd,
-  BOT_ENTRY_FEE_PCT,
-  BOT_PROFIT_FEE_PCT,
 } from './sniper.js';
-import {
-  encryptPrivateKey,
-  generateBurnerWallet,
-  isValidPrivateKey,
-  decryptUserKeypair,
-  parseKeypair,
-} from './encryption.js';
+import { isValidPrivateKey } from './encryption.js';
 import {
   verifyGroupMembership,
   revokeUserWalletAndAccess,
@@ -220,7 +193,7 @@ export async function enforceGroupAdminOnly(msg: any): Promise<boolean> {
     // Send transient 8s notice guiding them to private DM
     const botUser = env.TELEGRAM_BOT_USERNAME || 'MySolanaSBot';
     const senderName = msg.from?.first_name || 'Member';
-    const warnText = `⚠️ <b>${escapeHtml(senderName)}</b>, this public group is restricted to owner and admin announcements.\n\n💬 <i>To interact with the bot, view your portfolio, or trade, please click below to open your private direct message:</i>`;
+    const warnText = `⚠️ <b>${escapeHtml(senderName)}</b>, this public group is restricted to owner and admin announcements.\n\n💬 <i>To interact with the bot, use monitoring and alert features, please click below to open your private direct message:</i>`;
 
     bot.sendMessage(msg.chat.id, warnText, {
       parse_mode: 'HTML',
@@ -276,99 +249,6 @@ export const buildUnifiedAlertCard = (_alert?: any): string => '';
 export const buildSoulScannerCard = buildUnifiedAlertCard;
 export async function dispatchTradeAlert(_alert?: any): Promise<void> {}
 export async function dispatchExitAlert(..._args: any[]): Promise<void> {}
-
-/**
- * Dispatches an automated snipe execution notification
- */
-export async function dispatchSnipeNotification(
-  snipe: SnipeResult,
-  chatId: string | number = env.TELEGRAM_CHAT_ID
-): Promise<void> {
-  const explorerUrl = `https://solscan.io/tx/${snipe.signature}`;
-  const symbol = snipe.tokenSymbol || 'TOKEN';
-
-  const dexscreenerUrl = `https://dexscreener.com/solana/${snipe.tokenMint}`;
-  const feeInfo = snipe.entryFeeSol !== undefined
-    ? `\n🧾 <b>Bot Fee (1% Entry):</b> <code>${snipe.entryFeeSol.toFixed(4)} SOL</code>`
-    : '';
-
-  const message = `
-🤖 <b>[AUTO-SNIPE EXECUTED]</b>
-
-🪙 <b>Target Token:</b> <a href="${dexscreenerUrl}"><b>$${escapeHtml(symbol)}</b></a> (<code>${snipe.tokenMint.slice(0, 6)}...${snipe.tokenMint.slice(-4)}</code>)
-💰 <b>Allocation Spent:</b> <code>${snipe.solAmount.toFixed(4)} SOL</code>${feeInfo}
-📦 <b>Estimated Acquired:</b> <code>${formatTokenQuantity(snipe.tokenAmount)} ${symbol}</code>
-⚡ <b>Routing Strategy:</b> <i>${escapeHtml(snipe.routePlan || 'Jupiter v6 Aggregator')}</i>
-🔗 <b>Transaction Receipt:</b> <a href="${explorerUrl}">${snipe.signature.slice(0, 16)}...</a>
-
-💡 <i>Auto-snipe volume can be changed via <code>/tradesize</code> or toggled via <code>/autosnipe</code></i>
-`.trim();
-
-  if (!env.TELEGRAM_BOT_TOKEN || env.TELEGRAM_BOT_TOKEN.includes('dummy')) {
-    console.log(`[Snipe Notification Dry-Run]:\n${message}`);
-    return;
-  }
-
-  try {
-    await bot.sendMessage(chatId, message, {
-      parse_mode: 'HTML',
-      disable_web_page_preview: true,
-    });
-  } catch (err: any) {
-    console.warn('⚠️ Could not send snipe notification:', err.message);
-  }
-}
-
-/**
- * Dispatches an automated snipe sell/exit notification
- */
-export async function dispatchSnipeSellNotification(
-  snipe: SnipeResult,
-  chatId: string | number = env.TELEGRAM_CHAT_ID
-): Promise<void> {
-  const explorerUrl = `https://solscan.io/tx/${snipe.signature}`;
-  const symbol = snipe.tokenSymbol || 'TOKEN';
-  const dexscreenerUrl = `https://dexscreener.com/solana/${snipe.tokenMint}`;
-
-  let pnlLine = '';
-  if (snipe.grossProfitSol !== undefined) {
-    if (snipe.isProfitable) {
-      pnlLine = `\n📈 <b>Gross Profit:</b> <code>+${snipe.grossProfitSol.toFixed(4)} SOL</code>` +
-                `\n🧾 <b>Bot Fee (15% on Profit):</b> <code>-${(snipe.profitFeeSol || 0).toFixed(4)} SOL</code>` +
-                `\n💵 <b>Net SOL Credited:</b> <code>+${snipe.solAmount.toFixed(4)} SOL</code>`;
-    } else {
-      pnlLine = `\n🩸 <b>Outcome:</b> <code>${snipe.grossProfitSol.toFixed(4)} SOL</code>` +
-                `\n🧾 <b>Profit Fee:</b> <code>0.00 SOL</code> (0% on losses)` +
-                `\n💵 <b>Capital Preserved:</b> <code>+${snipe.solAmount.toFixed(4)} SOL</code>`;
-    }
-  }
-
-  const message = `
-🚨 <b>[AI AUTO-SELL EXECUTED]</b>
-
-🪙 <b>Sold Token:</b> <a href="${dexscreenerUrl}"><b>$${escapeHtml(symbol)}</b></a> (<code>${snipe.tokenMint.slice(0, 6)}...${snipe.tokenMint.slice(-4)}</code>)
-💰 <b>SOL Reclaimed:</b> <code>+${snipe.solAmount.toFixed(4)} SOL</code>${pnlLine}
-📦 <b>Quantity Exited:</b> <code>${formatTokenQuantity(snipe.tokenAmount)} ${symbol}</code>
-⚡ <b>Routing Strategy:</b> <i>${escapeHtml(snipe.routePlan || 'Jupiter Instant Take-Profit Exit')}</i>
-🔗 <b>Transaction Receipt:</b> <a href="${explorerUrl}">${snipe.signature.slice(0, 16)}...</a>
-
-💡 <i>Fee Rule: 15% applied to net profits on profitable exits. 0% extra fee on losing trades.</i>
-`.trim();
-
-  if (!env.TELEGRAM_BOT_TOKEN || env.TELEGRAM_BOT_TOKEN.includes('dummy')) {
-    console.log(`[Snipe Sell Notification Dry-Run]:\n${message}`);
-    return;
-  }
-
-  try {
-    await bot.sendMessage(chatId, message, {
-      parse_mode: 'HTML',
-      disable_web_page_preview: true,
-    });
-  } catch (err: any) {
-    console.warn('⚠️ Could not send snipe sell notification:', err.message);
-  }
-}
 
 export interface PricePumpMilestoneData {
   tokenMint: string;
@@ -518,6 +398,18 @@ ${row2}
 /**
  * Dispatches an Early & Whale Radar alert formatted exactly like @solearlytrending
  */
+export async function sendUserWalletDashboard(
+  chatId: number | string,
+  _userId: string,
+  _messageIdToEdit?: number
+): Promise<void> {
+  await bot.sendMessage(
+    chatId,
+    '💼 <b>Wallet controls are disabled.</b> SolanaBot currently monitors tokens and sends risk alerts only. Do not send private keys, generate bot wallets, or request deposits/withdrawals here.',
+    { parse_mode: 'HTML' }
+  );
+}
+
 export async function dispatchEarlyTrendingAlert(
   candidate: any,
   dailyIndex: number = 1
@@ -534,12 +426,8 @@ export async function dispatchEarlyTrendingAlert(
       { text: '🔍 Solscan', url: `https://solscan.io/token/${candidate.tokenMint}` },
     ],
     [
-      { text: '⚡ Snipe $10 (Private DM)', url: `https://t.me/${botUser}?start=snipe_${candidate.tokenMint}` },
+      { text: '🔍 Audit Token', url: `https://t.me/${botUser}?start=${candidate.tokenMint}` },
       { text: '💬 Open Private DM', url: `https://t.me/${botUser}` },
-    ],
-    [
-      { text: '⚡ Snipe 0.1 SOL', callback_data: `snipe_quick_0.1_${candidate.tokenMint}` },
-      { text: '⚡ Snipe 0.5 SOL', callback_data: `snipe_quick_0.5_${candidate.tokenMint}` },
     ],
   ];
 
@@ -711,283 +599,6 @@ export async function fetchUserSolBalance(walletAddress: string): Promise<number
 /**
  * Sends or updates the personalized multi-user wallet dashboard
  */
-export async function sendUserWalletDashboard(
-  chatId: number | string,
-  userId: string,
-  messageIdToEdit?: number
-): Promise<void> {
-  const membership = await verifyGroupMembership(userId);
-  if (!membership.isMember) {
-    await bot.sendMessage(
-      chatId,
-      `⛔ <b>Official Group Membership Required</b>\n\n` +
-      `To configure a sniper wallet and execute live automated trades, you must be a member of our official community.\n\n` +
-      `👉 <b>Join our official group below</b>, then tap <b>[Verify Access]</b> to unlock your wallet dashboard:`,
-      {
-        parse_mode: 'HTML',
-        reply_markup: {
-          inline_keyboard: [
-            [{ text: '👥 Join Official Telegram Group ➔', url: 'https://t.me/+wD9SRVli9INlYmNk' }],
-            [{ text: '🔄 Verify Access & Open Wallet', callback_data: 'cmd_wallet' }],
-            [{ text: '💼 $1,000 Alpha Model (Zero Deposit)', callback_data: 'cmd_paper_portfolio' }],
-          ],
-        },
-      }
-    );
-    return;
-  }
-
-  const pref = await getUserPreferences(userId);
-  const walletAddr = pref.solanaWallet;
-  let solBal = 0;
-  if (walletAddr) {
-    solBal = await fetchUserSolBalance(walletAddr);
-  }
-
-  const statusEmoji = pref.autoSnipeEnabled ? '🟢 <b>ACTIVE</b>' : '🔴 <b>DISABLED</b>';
-  const walletDisplay = walletAddr ? `<code>${walletAddr}</code>` : '<i>Not Connected (Click button below)</i>';
-  const currentTradeSize = (pref.fixedTradeSizeUsd ? pref.fixedTradeSizeUsd : 10.0).toFixed(2);
-
-  let msg = `
-💼 <b>SNIPER WALLET DASHBOARD</b>
-
-🔑 <b>Wallet:</b> ${walletDisplay}
-💰 <b>Balance:</b> <code>${solBal.toFixed(4)} SOL</code>
-⚡ <b>Auto-Snipe:</b> ${statusEmoji}
-💵 <b>Trade Allocation:</b> <b>$${currentTradeSize} USD</b> per trade
-🛡️ <b>Strategy:</b> 2X De-Risk (Sell 50%) ➔ Infinite Trend Runner
-💳 <b>Bot Fee Structure:</b>
-  • 1% fee on every executed trade
-  • 15% fee on profit when trade exits in profit
-  • 0% fee on losing trades (only entry fee incurred)
-📢 <b>Bankroll Requirement:</b> Minimum deposit of $1,000 required for optimal operation
-`.trim();
-
-  if (walletAddr) {
-    msg += `\n🔗 <a href="https://solscan.io/account/${walletAddr}">View on Solscan</a>`;
-    if (solBal < 0.03) {
-      msg += `\n\n⚠️ <i>Low SOL Warning: Please deposit at least 0.05 SOL to fund trades and Solana gas fees!</i>`;
-    }
-  } else {
-    msg += `\n\n💡 <i>To link your own wallet, paste your Solana private key directly into this private chat. It will be encrypted with AES-256-GCM and your original message will be deleted immediately for security.</i>`;
-  }
-
-  const inlineKeyboard: any[] = [];
-  if (!walletAddr) {
-    inlineKeyboard.push([{ text: '✨ Generate Dedicated Sniper Wallet', callback_data: 'wallet_generate_burner' }]);
-  } else {
-    inlineKeyboard.push([
-      pref.autoSnipeEnabled
-        ? { text: '🔴 Turn Auto-Snipe OFF', callback_data: 'snipe_disable' }
-        : { text: '🟢 Turn Auto-Snipe ON', callback_data: 'snipe_enable' },
-    ]);
-    inlineKeyboard.push([
-      { text: `💵 Set Trade Volume ($${currentTradeSize})`, callback_data: 'cmd_tradesize' },
-    ]);
-    inlineKeyboard.push([
-      { text: '✨ Generate New Burner', callback_data: 'wallet_generate_burner' },
-      { text: '💸 Withdraw SOL', callback_data: 'wallet_withdraw' },
-    ]);
-  }
-  inlineKeyboard.push([
-    { text: '💼 My Positions', callback_data: 'cmd_positions' },
-    { text: '🔄 Refresh Balance', callback_data: 'cmd_wallet' },
-  ]);
-  inlineKeyboard.push([
-    { text: '🚀 /start (Main Menu)', callback_data: 'cmd_start' },
-  ]);
-
-  if (messageIdToEdit) {
-    try {
-      await bot.editMessageText(msg, {
-        chat_id: chatId,
-        message_id: messageIdToEdit,
-        parse_mode: 'HTML',
-        disable_web_page_preview: true,
-        reply_markup: { inline_keyboard: inlineKeyboard },
-      });
-      return;
-    } catch {}
-  }
-
-  await bot.sendMessage(chatId, msg, {
-    parse_mode: 'HTML',
-    disable_web_page_preview: true,
-    reply_markup: { inline_keyboard: inlineKeyboard },
-  });
-}
-
-/**
- * Builds the interactive keyboard with discrete trade volume amounts:
- * $10, $15, $20, $30, $40, $45, or $50 USD
- */
-export function buildTradeSizeKeyboard(currentSize: number = 10): any {
-  const options = [10, 15, 20, 30, 40, 45, 50];
-  const row1 = options.slice(0, 3).map((amt) => ({
-    text: amt === currentSize ? `✅ $${amt}` : `$${amt}`,
-    callback_data: `set_tradesize_${amt}`,
-  }));
-  const row2 = options.slice(3, 6).map((amt) => ({
-    text: amt === currentSize ? `✅ $${amt}` : `$${amt}`,
-    callback_data: `set_tradesize_${amt}`,
-  }));
-  const row3 = options.slice(6).map((amt) => ({
-    text: amt === currentSize ? `✅ $${amt}` : `$${amt}`,
-    callback_data: `set_tradesize_${amt}`,
-  }));
-
-  return {
-    inline_keyboard: [
-      row1,
-      row2,
-      row3,
-      [
-        { text: '⚙️ Auto-Snipe Config', callback_data: 'cmd_autosnipe' },
-        { text: '💼 Wallet Dashboard', callback_data: 'cmd_wallet' },
-      ],
-      [
-        { text: '🚀 /start (Main Menu)', callback_data: 'cmd_start' },
-      ],
-    ],
-  };
-}
-
-/**
- * Sends or edits the trade volume selection menu
- */
-export async function sendTradeSizeSelectionMenu(
-  chatId: number | string,
-  userId: string,
-  messageIdToEdit?: number
-): Promise<void> {
-  const pref = await getUserPreferences(userId);
-  const currentSize = pref.fixedTradeSizeUsd || 10;
-  const keyboard = buildTradeSizeKeyboard(currentSize);
-
-  const text = `
-⚙️ <b>DEFINE TRADING VOLUME ALLOCATION</b>
-
-Select the trade volume allocated to each bot transaction from the authorized discrete amounts:
-👉 <b>$10, $15, $20, $30, $40, $45, or $50 USD</b>
-
-Current Allocation: <b>$${currentSize.toFixed(2)} USD</b>
-
-🛡️ <b>FEE STRUCTURE:</b>
-• <b>1% Execution Fee:</b> Applied to every trade executed by the bot.
-• <b>15% Profit Fee:</b> Applied to the profit generated by any trade that is exited in a profitable state (levied regardless of whether the user manually initiates the exit, e.g. via "exit all", provided the trade is in profit).
-• <b>0% Extra on Losses:</b> No additional percentage-based fee is charged on losing trades; the only cost incurred for such trades is the initial 1% entry fee.
-
-📢 <b>MINIMUM DEPOSIT REQUIREMENT:</b>
-A <b>minimum deposit of $1,000</b> (in SOL) is required for the optimal operation of the bot.
-
-👇 <i>Tap a discrete amount below to update your allocation:</i>
-  `.trim();
-
-  if (messageIdToEdit) {
-    try {
-      await bot.editMessageText(text, {
-        chat_id: chatId,
-        message_id: messageIdToEdit,
-        parse_mode: 'HTML',
-        disable_web_page_preview: true,
-        reply_markup: keyboard,
-      });
-      return;
-    } catch {}
-  }
-
-  await bot.sendMessage(chatId, text, {
-    parse_mode: 'HTML',
-    disable_web_page_preview: true,
-    reply_markup: keyboard,
-  });
-}
-
-/**
- * Handles deep-link 1-tap trade in private DM initiated from group alert buttons
- */
-export async function handleUserDeepLinkSnipe(
-  chatId: number | string,
-  userId: string,
-  tokenMint: string
-): Promise<void> {
-  const membership = await verifyGroupMembership(userId);
-  if (!membership.isMember) {
-    await bot.sendMessage(
-      chatId,
-      `⛔ <b>Official Group Membership Required</b>\n\n` +
-      `You must be an active member of our official community to execute live snipes.\n\n` +
-      `👉 <b>Join our official group below:</b>`,
-      {
-        parse_mode: 'HTML',
-        reply_markup: {
-          inline_keyboard: [
-            [{ text: '👥 Join Official Telegram Group ➔', url: 'https://t.me/+wD9SRVli9INlYmNk' }],
-            [{ text: '💼 $1,000 Alpha Model (Zero Deposit)', callback_data: 'cmd_paper_portfolio' }],
-          ],
-        },
-      }
-    );
-    return;
-  }
-
-  const pref = await getUserPreferences(userId);
-  if (!pref.encryptedSecret || !pref.encryptionIv || !pref.encryptionTag) {
-    await bot.sendMessage(
-      chatId,
-      `⚠️ <b>No Wallet Connected</b>\n\nPlease connect or generate a dedicated sniper wallet first to execute $10 gem snipes:`,
-      {
-        parse_mode: 'HTML',
-        reply_markup: {
-          inline_keyboard: [
-            [{ text: '✨ Generate Dedicated Sniper Wallet', callback_data: 'wallet_generate_burner' }],
-            [{ text: '💼 Open Wallet Dashboard', callback_data: 'cmd_wallet' }],
-          ],
-        },
-      }
-    );
-    return;
-  }
-
-  let keypair: any = null;
-  try {
-    keypair = decryptUserKeypair(pref.encryptedSecret, pref.encryptionIv, pref.encryptionTag);
-  } catch (err: any) {
-    await bot.sendMessage(chatId, `❌ Could not decrypt wallet credentials: ${err.message}`);
-    return;
-  }
-
-  const waitMsg = await bot.sendMessage(
-    chatId,
-    `⏳ <i>Executing $10.00 snipe for <code>${tokenMint.slice(0, 6)}...${tokenMint.slice(-4)}</code>...</i>`,
-    { parse_mode: 'HTML' }
-  );
-
-  try {
-    const tradeSol = await getSolForFixedUsd(pref.fixedTradeSizeUsd || 10.0);
-    const snipeRes = await executeUserSnipeTrade(
-      {
-        userId,
-        telegramChatId: String(chatId),
-        keypair,
-        slippageBps: Math.round((pref.maxSlippagePercent || 15) * 100),
-        priorityFeeLamports: pref.priorityFeeLamports || 100_000,
-      },
-      tokenMint,
-      tradeSol
-    );
-
-    // ROUTE RECEIPT STRICTLY TO USER'S DM
-    await dispatchSnipeNotification(snipeRes, chatId);
-    await bot.deleteMessage(chatId, waitMsg.message_id).catch(() => {});
-  } catch (err: any) {
-    await bot.editMessageText(`⚠️ Snipe failed: ${err.message}`, {
-      chat_id: chatId,
-      message_id: waitMsg.message_id,
-    });
-  }
-}
-
 /**
  * Builds rich Admin Analytics and Fee status message for owners/admins
  */
@@ -1003,16 +614,11 @@ export async function buildAdminAnalyticsMessage(): Promise<{ text: string; keyb
 
 👥 <b>User Adoption & Community:</b>
 • <b>Total Registered Users:</b> <code>${summary.totalUsers}</code>
-• <b>Active Trading Users:</b> <code>${summary.activeUsers}</code>
-• <b>Funded User Wallets:</b> <code>${summary.fundedUsersCount}</code>
-• <b>Auto-Snipe Active:</b> <code>${summary.autoSnipeUsersCount}</code>
-• <b>Unfunded / Paper Users:</b> <code>${summary.unfundedUsersCount}</code>
 
 💰 <b>Bot Fee Revenue (Money Made from Users):</b>
 • <b>Total Live Revenue:</b> <b>${summary.totalLiveFeesSol.toFixed(4)} SOL</b> (~<b>$${summary.totalLiveFeesUsd.toFixed(2)} USD</b>)
   ├ <b>1% Trade Entry Fees:</b> <code>${summary.entryFeesSol.toFixed(4)} SOL</code> ($${summary.entryFeesUsd.toFixed(2)})
   └ <b>15% Profit Exit Fees:</b> <code>${summary.profitFeesSol.toFixed(4)} SOL</code> ($${summary.profitFeesUsd.toFixed(2)})
-• <b>Model / Paper Trading Fees:</b> <code>$${summary.totalModelFeesUsd.toFixed(2)} USD</code> (${summary.totalModelFeesSol.toFixed(4)} SOL)
 • <b>Total Transferred On-Chain:</b> <b>${summary.totalTransferredSol.toFixed(4)} SOL</b>
 
 💼 <b>Fee Destination Wallet:</b>
@@ -1042,7 +648,7 @@ ${walletDisplay}
 
 /**
  * Initializes Telegram Bot interactive command handlers:
- * Dedicated 6-button menu: Start, Daily Coins, Top Gainers, Price Milestones, My Positions, and Auto-Snipe
+ * Monitoring menu: Start, Daily Coins, Top Gainers, Price Milestones and Weekly Reports
  */
 export function initTelegramCommands(): void {
   // Graceful debounced polling error logging to prevent log flooding on network drops
@@ -1069,23 +675,15 @@ export function initTelegramCommands(): void {
   // Register native Telegram Command Menu
   bot.setMyCommands([
     { command: 'start', description: '🚀 Main Menu & Dashboard' },
-    { command: 'tradesize', description: '💵 Set Trade Volume ($10, $15, $20, $30, $40, $45, $50)' },
-    { command: 'portfolio', description: '💼 $1,000 Alpha Portfolio & Live PnL' },
-    { command: 'top', description: '🏆 Daily Top Gainers & 5X-20X Hall of Fame' },
-    { command: 'flops', description: '📉 Daily Flopped Coins & Dips (-50%+)' },
-    { command: 'weekly', description: '🗓️ Weekly Cumulative Recap & PnL' },
+    { command: 'top', description: '🏆 Top observed token gainers' },
+    { command: 'flops', description: '📉 Observed token drawdowns' },
+    { command: 'weekly', description: '🗓️ Weekly token monitoring report' },
     { command: 'learner', description: '🧠 Adaptive Loss-Learning Feedback Engine' },
-    { command: 'ask', description: '🤖 AI Trading Co-Pilot Q&A' },
+    { command: 'ask', description: '🤖 AI token research Q&A' },
     { command: 'milestones', description: '📈 Price Milestones (+50% / -50%)' },
-    { command: 'positions', description: '💼 My Active Positions & TP/SL Status' },
-    { command: 'exitall', description: '🚨 Exit All Active Trades & Return Money to Account' },
-    { command: 'exit', description: '🚨 Exit Specific Trade (/exit <mint or ticker>)' },
-    { command: 'autosnipe', description: '⚙️ Auto-Snipe Settings & Toggle' },
-    { command: 'wallet', description: '💼 Sniper Wallet, Deposit & Withdraw' },
-    { command: 'withdraw', description: '💸 Withdraw SOL to External Wallet' },
-    { command: 'connect', description: '🔐 Connect / Generate Sniper Wallet' },
-    { command: 'admin', description: '📊 Admin Analytics & Fee Destination' },
-    { command: 'help', description: '❓ How It Works & Trading Guide' },
+            { command: 'wallet', description: '💼 Wallet controls disabled; monitoring only' },
+        { command: 'admin', description: '📊 Admin Analytics & Fee Destination' },
+    { command: 'help', description: '❓ Monitoring guide' },
   ]).catch((err: any) => {
     console.warn('⚠️ Could not register Telegram menu commands:', err.message);
   });
@@ -1137,21 +735,18 @@ export function initTelegramCommands(): void {
       const name = newUser.first_name || 'Trader';
       const botUser = env.TELEGRAM_BOT_USERNAME || 'MySolanaSBot';
       const welcomeText = `
-👋 <b>Welcome to the Alpha Radar, ${escapeHtml(name)}!</b>
+👋 <b>Welcome to SolanaBot, ${escapeHtml(name)}!</b>
 
-📢 <b>NOTICE FOR NEW USERS & CAPITAL REQUIREMENTS:</b>
-• <b>Minimum Deposit Requirement:</b> A <b>minimum deposit of $1,000</b> (in SOL) is required for the optimal operation of the bot to ensure proper multi-trade diversification and runway.
+📡 <b>Monitoring and Alerts</b>
+• Multi-source Solana token discovery and market-data monitoring.
+• Token metadata, on-chain risk signals and AI-assisted summaries.
+• Daily token reports, price milestones and Telegram alerts.
+• No paper trading, simulated portfolios, live buy/sell execution, wallet generation or withdrawals.
 
-🛡️ <b>CORE OPERATING PRINCIPLES:</b>
-• <b>Customizable Trading Volume:</b> Define your allocated per-trade volume from discrete amounts: <b>$10, $15, $20, $30, $40, $45, or $50 USD</b> (default: $10.00).
-• <b>Transparent Fee Structure:</b>
-  - <b>1% Execution Fee:</b> Applied to every trade executed by the bot.
-  - <b>15% Profit Fee:</b> Applied to the profit generated by any trade exited in profit (levied whether exited autonomously or manually via "exit all").
-  - <b>0% Extra on Losses:</b> No additional percentage-based fee is charged on losing trades (only the initial 1% entry fee is incurred).
-• <b>Infinite Trend Rider:</b> At 2X, the bot sells 50% to recover initial capital risk-free; remaining tokens ride parabolic trends indefinitely.
+🛡️ <b>Important:</b> Market data can be delayed or incomplete. Alerts are informational and are not guarantees of safety or returns. Never share a private key or deposit funds with this bot.
 
-📌 <i>Be sure to review the pinned Operating Guide at the top of the group!</i>
-👇 <i>Tap below to securely set your volume and connect your wallet in private DM:</i>
+📌 <i>Review the pinned monitoring guide at the top of the group.</i>
+👇 <i>Open the private bot dashboard to configure alerts.</i>
       `.trim();
 
       try {
@@ -1159,8 +754,8 @@ export function initTelegramCommands(): void {
           parse_mode: 'HTML',
           reply_markup: {
             inline_keyboard: [
-              [{ text: '⚙️ Set Trade Volume ($10-$50)', url: `https://t.me/${botUser}?start=tradesize` }],
-              [{ text: '🔐 Connect Sniper Wallet (Private DM)', url: `https://t.me/${botUser}?start=connect` }],
+              [{ text: '💬 Open Private Monitoring Dashboard', url: `https://t.me/${botUser}?start=dashboard` }],
+              [{ text: '🏆 Top Gainers', callback_data: 'cmd_top' }, { text: '📈 Price Milestones', callback_data: 'cmd_milestones' }],
             ],
           },
         });
@@ -1200,10 +795,10 @@ export function initTelegramCommands(): void {
   // Persistent Keyboard docked at the bottom of phone screen
   const persistentReplyKeyboard = {
     keyboard: [
-      [{ text: '🚀 /start' }, { text: '💼 $1,000 Portfolio' }],
+      [{ text: '🚀 /start' }, { text: '🏆 Top Gainers' }],
       [{ text: '🏆 Top Gainers' }, { text: '📉 Daily Flops' }],
-      [{ text: '📈 Price Milestones' }, { text: '🚨 Exit All Trades' }],
-      [{ text: '🤖 AI Co-Pilot' }, { text: '⚙️ Auto-Snipe' }],
+      [{ text: '📈 Price Milestones' }, { text: '🗓️ Weekly Report' }],
+      [{ text: '🤖 AI Co-Pilot' }, { text: '💼 Wallet Info' }],
     ],
     resize_keyboard: true,
     is_persistent: true,
@@ -1211,31 +806,6 @@ export function initTelegramCommands(): void {
 
   const sendWelcomeDashboard = async (chatId: number | string, customUserId?: string) => {
     const userId = customUserId || String(chatId);
-    const pref = await getUserPreferences(userId);
-    const { fetchLiveSolPrice } = await import('./paperTrading.js');
-    const solPrice = await fetchLiveSolPrice();
-
-    let solBal = 0;
-    if (pref.solanaWallet) {
-      solBal = await fetchUserSolBalance(pref.solanaWallet);
-    }
-    const isFunded = Boolean(pref.solanaWallet && solBal >= 0.01);
-    const balanceUsd = (solBal * solPrice).toFixed(2);
-
-    let portfolioLabel = '💼 $1,000 Alpha Portfolio';
-    let capitalLine = '• <b>Capital:</b> 💼 <b>$1,000.00 USD</b> (Alpha Model Portfolio • Unfunded)';
-    let snipeBadge = '🔴 <b>DISABLED</b> (Signals Only • Unfunded)';
-
-    if (isFunded) {
-      portfolioLabel = `💼 My Live Portfolio ($${balanceUsd})`;
-      capitalLine = `• <b>Deposited Funds:</b> <code>${solBal.toFixed(4)} SOL</code> (<b>$${balanceUsd} USD</b>)`;
-      snipeBadge = pref.autoSnipeEnabled
-        ? `🟢 <b>ACTIVE</b> (Using deposited funds for $10 entries)`
-        : '⏸️ <b>DISABLED</b> (No funds allocated • Manual only)';
-    } else if (pref.autoSnipeEnabled) {
-      snipeBadge = '🟡 <b>AWAITING DEPOSIT</b> (Deposit SOL to activate)';
-    }
-
     let dailyCoinCount = 0;
     try {
       const today = new Date().toISOString().slice(0, 10);
@@ -1248,25 +818,16 @@ export function initTelegramCommands(): void {
       } catch {}
     }
 
-    const currentTradeSize = pref.fixedTradeSizeUsd || 10.0;
     const welcome = `
-⚡ <b>Solana Trading Bot</b>
-${capitalLine}
-• <b>Auto-Snipe:</b> ${snipeBadge}
-• <b>Trade Volume:</b> <b>$${currentTradeSize.toFixed(2)} USD</b> / trade (Options: $10, $15, $20, $30, $40, $45, $50)
-• <b>Fee Structure:</b> 1% entry fee | 15% profit fee on win | 0% extra on loss
-• <b>Optimal Capital:</b> $1,000.00 USD minimum recommended for optimal diversified operation
-• <b>Strategy:</b> Infinite Trend Rider (2X de-risk ➔ Moonbag)
+⚡ <b>Solana Token Monitoring Bot</b>
+• <b>Mode:</b> Monitoring and alerts only
+• <b>Trading:</b> Live execution disabled; paper trading removed
 • <b>Coins Alerted Today:</b> <code>${dailyCoinCount}</code>
 
 <i>Tap any action below:</i>
     `.trim();
 
     const inlineKeyboard = [
-      [
-        { text: portfolioLabel, callback_data: 'cmd_paper_portfolio' },
-        { text: '🚨 Exit All Trades', callback_data: 'cmd_exit_all' },
-      ],
       [
         { text: '🏆 Top Gainers', callback_data: 'cmd_top' },
         { text: '📉 Daily Flops', callback_data: 'cmd_flops' },
@@ -1277,11 +838,6 @@ ${capitalLine}
       ],
       [
         { text: '📈 Price Milestones', callback_data: 'cmd_milestones' },
-        { text: '💼 My Positions', callback_data: 'cmd_positions' },
-      ],
-      [
-        { text: `💵 Set Trade Volume ($${currentTradeSize})`, callback_data: 'cmd_tradesize' },
-        { text: '⚙️ Auto-Snipe Settings', callback_data: 'cmd_snipe_menu' },
       ],
       [
         { text: '💰 Wallet & Solscan', callback_data: 'cmd_wallet' },
@@ -1346,14 +902,10 @@ ${capitalLine}
       return;
     }
 
-    if (payload === 'tradesize' || payload === 'volume' || payload === 'allocation') {
-      await sendTradeSizeSelectionMenu(msg.chat.id, userId);
-      return;
-    }
-
-    if (payload?.startsWith('snipe_')) {
-      const tokenMint = payload.replace('snipe_', '').trim();
-      await handleUserDeepLinkSnipe(msg.chat.id, userId, tokenMint);
+    if (payload === 'tradesize' || payload === 'volume' || payload === 'allocation' || payload?.startsWith('snipe_')) {
+      await bot.sendMessage(msg.chat.id, 'Trading is disabled in this monitoring-only build. I can show token details and risk signals, but I will not execute or simulate trades.');
+      const tokenMint = payload.replace(/^(snipe_|tradesize|volume|allocation)/, '').trim();
+      if (/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(tokenMint)) await handleTokenDeepLink(msg.chat.id, tokenMint);
       return;
     }
 
@@ -1371,41 +923,6 @@ ${capitalLine}
     }
 
     await sendWelcomeDashboard(msg.chat.id);
-  });
-
-  // /portfolio or /paper or "💼 $1,000 Portfolio" button
-  onTextCmd(/💼 \$1,?000 Portfolio|💼 \$500 Portfolio|💼 \$1,?000 Paper|💼 \$500 Paper|💼 \$100 Paper|\/portfolio(?:\s+(.+))?|\/paper(?:\s+(.+))?/i, async (msg, match) => {
-    const target = (match?.[1] || match?.[2])?.trim();
-    if (target && target.length >= 3 && !/^(portfolio|stats|pnl)$/i.test(target)) {
-      await handleUserSubmittedToken(msg.chat.id, target);
-      return;
-    }
-    const userId = String(msg.from?.id || msg.chat.id);
-    await handlePaperPortfolioCommand(msg.chat.id, userId);
-  });
-
-  // /reset_portfolio, /paper_reset, or /resetpaper
-  onTextCmd(/\/reset_portfolio|\/resetportfolio|\/paper_reset|\/reset_paper|\/resetpaper/i, async (msg) => {
-    await handlePaperResetCommand(msg.chat.id);
-  });
-
-  // /fund or /topup (Funds portfolio with $1,000 or specified amount)
-  onTextCmd(/\/fund(?:\s+(\d+(?:\.\d+)?))?|\/topup(?:\s+(\d+(?:\.\d+)?))?/i, async (msg, match) => {
-    const amount = parseFloat(match?.[1] || match?.[2] || '1000');
-    try {
-      const { topUpPaperTradingWallet } = await import('./paperTrading.js');
-      const wallet = await topUpPaperTradingWallet(amount);
-      await bot.sendMessage(
-        msg.chat.id,
-        `💵 <b>[PORTFOLIO FUNDED]</b> 💸\n\n` +
-        `Added: <b>+$${amount.toFixed(2)} USD</b>\n` +
-        `💰 <b>New Liquid Cash:</b> <code>$${wallet.liquidCashUsd.toFixed(2)} USD</code> (<code>${wallet.liquidCashSol.toFixed(4)} SOL</code>)\n\n` +
-        `<i>Ready for upcoming radar entries!</i>`,
-        { parse_mode: 'HTML' }
-      );
-    } catch (err: any) {
-      await bot.sendMessage(msg.chat.id, `⚠️ Error funding portfolio: ${err.message}`);
-    }
   });
 
   // /dashboard or /pinned (Forces posting and pinning group performance dashboard)
@@ -1439,435 +956,14 @@ ${capitalLine}
     }
   });
 
-  // /exitall, /closeall, /sellall, "🚨 Exit All Trades", or "Exit All"
+  // Legacy exit-all command now returns a monitoring-only notice.
   onTextCmd(/\/exitall|\/closeall|\/sellall|🚨 Exit All Trades|Exit All Trades|🚨 Exit All|Exit All/i, async (msg) => {
-    try {
-      const { exitAllPaperPositions } = await import('./paperTrading.js');
-      const { exitAllSnipedPositions } = await import('./sniper.js');
-      const paperExit = await exitAllPaperPositions('MANUAL_EXIT_ALL');
-      const snipeExit = await exitAllSnipedPositions();
-
-      let exitMsg = `🚨 <b>ALL TRADES EXITED</b>\n\n`;
-      const totalCount = paperExit.count + snipeExit.count;
-      if (totalCount > 0) {
-        const totalProfitable = paperExit.profitableCount + snipeExit.profitableCount;
-        const totalLosing = paperExit.losingCount + snipeExit.losingCount;
-
-        exitMsg += `• <b>Total Closed:</b> <b>${totalCount} trade(s)</b>\n`;
-        exitMsg += `• <b>Profitable Exits:</b> <b>${totalProfitable}</b> (15% profit fee applied)\n`;
-        if (paperExit.totalProfitFeesUsd > 0) {
-          exitMsg += `  └ <i>Model Profit Fees: -$${paperExit.totalProfitFeesUsd.toFixed(2)} USD</i>\n`;
-        }
-        if (snipeExit.totalProfitFeeSol > 0) {
-          exitMsg += `  └ <i>Live Profit Fees: -${snipeExit.totalProfitFeeSol.toFixed(4)} SOL</i>\n`;
-        }
-        exitMsg += `• <b>Losing Exits:</b> <b>${totalLosing}</b> (0% fee charged; 1% entry fee only)\n\n`;
-
-        if (paperExit.totalReturnedUsd > 0) {
-          exitMsg += `💰 <b>Returned to Cash:</b> <b>+$${paperExit.totalReturnedUsd.toFixed(2)} USD</b>\n`;
-        }
-        if (snipeExit.totalSol > 0) {
-          exitMsg += `💰 <b>Returned SOL:</b> <b>+${snipeExit.totalSol.toFixed(3)} SOL</b>\n`;
-        }
-        exitMsg += `💼 <b>Liquid Cash:</b> <code>$${paperExit.newLiquidCashUsd.toFixed(2)} USD</code>`;
-      } else {
-        exitMsg += `ℹ️ <i>No open trades. Cash balance: $${paperExit.newLiquidCashUsd.toFixed(2)} USD</i>`;
-      }
-
-      await bot.sendMessage(msg.chat.id, exitMsg, {
-        parse_mode: 'HTML',
-        reply_markup: {
-          inline_keyboard: [
-            [
-              { text: '💼 View Portfolio', callback_data: 'cmd_paper_portfolio' },
-              { text: '🏆 Top Gainers', callback_data: 'cmd_top' },
-            ],
-          ],
-        },
-      });
-    } catch (err: any) {
-      await bot.sendMessage(msg.chat.id, `⚠️ Exit error: ${err.message}`);
-    }
+    await bot.sendMessage(msg.chat.id, 'Trade exits are disabled in this monitoring-only build. No transaction was submitted.', { parse_mode: 'HTML' });
   });
 
-  // /exit, /close, /sell <mint or ticker>
-  onTextCmd(/\/exit(?:\s+(.+))?|\/close(?:\s+(.+))?|\/sell(?:\s+(.+))?/i, async (msg, match) => {
-    const query = (match?.[1] || match?.[2] || match?.[3])?.trim();
-    if (!query) {
-      await bot.sendMessage(
-        msg.chat.id,
-        `🚨 <b>Exit Trade</b>\nUsage: <code>/exit &lt;mint or $SYM&gt;</code> or <code>/exitall</code>`,
-        { parse_mode: 'HTML' }
-      );
-      return;
-    }
-
-    if (/^all$/i.test(query)) {
-      try {
-        const { exitAllPaperPositions } = await import('./paperTrading.js');
-        const { exitAllSnipedPositions } = await import('./sniper.js');
-        const paperExit = await exitAllPaperPositions('MANUAL_EXIT_ALL');
-        const snipeExit = await exitAllSnipedPositions();
-
-        let exitMsg = `🚨 <b>ALL TRADES EXITED</b>\n\n`;
-        const totalCount = paperExit.count + snipeExit.count;
-        if (totalCount > 0) {
-          const totalProfitable = paperExit.profitableCount + snipeExit.profitableCount;
-          const totalLosing = paperExit.losingCount + snipeExit.losingCount;
-          exitMsg += `• <b>Total Closed:</b> <b>${totalCount} trade(s)</b>\n`;
-          exitMsg += `• <b>Profitable Exits:</b> <b>${totalProfitable}</b> (15% profit fee applied)\n`;
-          exitMsg += `• <b>Losing Exits:</b> <b>${totalLosing}</b> (0% fee charged; 1% entry fee only)\n`;
-          if (paperExit.totalReturnedUsd > 0) {
-            exitMsg += `• <b>Returned to Cash:</b> <b>+$${paperExit.totalReturnedUsd.toFixed(2)} USD</b>\n`;
-          }
-          if (snipeExit.totalSol > 0) {
-            exitMsg += `• <b>Returned SOL:</b> <b>+${snipeExit.totalSol.toFixed(3)} SOL</b>\n`;
-          }
-          exitMsg += `💼 <b>Liquid Cash:</b> <code>$${paperExit.newLiquidCashUsd.toFixed(2)} USD</code>`;
-        } else {
-          exitMsg += `ℹ️ <i>No open trades. Cash balance: $${paperExit.newLiquidCashUsd.toFixed(2)} USD</i>`;
-        }
-
-        await bot.sendMessage(
-          msg.chat.id,
-          exitMsg,
-          { parse_mode: 'HTML' }
-        );
-      } catch (err: any) {
-        await bot.sendMessage(msg.chat.id, `⚠️ Exit all error: ${err.message}`);
-      }
-      return;
-    }
-
-    try {
-      const { exitPaperPosition } = await import('./paperTrading.js');
-      const { exitSnipedPosition } = await import('./sniper.js');
-      const paperRes = await exitPaperPosition(query);
-      const snipeRes = await exitSnipedPosition(query);
-
-      let replyMsg = `🚨 <b>TRADE EXITED</b>\n`;
-      if (paperRes.success) {
-        replyMsg += `• Token: <b>$${escapeHtml(paperRes.tokenSymbol)}</b>\n`;
-        replyMsg += `• Returned to Cash: <b>+$${paperRes.netReturnUsd.toFixed(2)} USD</b>\n`;
-        replyMsg += `💼 <b>Liquid Cash:</b> <code>$${paperRes.newLiquidCashUsd.toFixed(2)} USD</code>`;
-      } else if (snipeRes.success) {
-        replyMsg += `• Token: <b>$${escapeHtml(snipeRes.tokenSymbol || query)}</b>\n`;
-        replyMsg += `• Returned: <b>+${snipeRes.solAmount.toFixed(3)} SOL</b>`;
-      } else {
-        replyMsg += `⚠️ <i>No active trade found for "${escapeHtml(query)}"</i>`;
-      }
-
-      await bot.sendMessage(msg.chat.id, replyMsg, {
-        parse_mode: 'HTML',
-        reply_markup: {
-          inline_keyboard: [
-            [
-              { text: '💼 View Portfolio', callback_data: 'cmd_paper_portfolio' },
-              { text: '💼 My Positions', callback_data: 'cmd_positions' },
-            ],
-          ],
-        },
-      });
-    } catch (err: any) {
-      await bot.sendMessage(msg.chat.id, `⚠️ Exit error: ${err.message}`);
-    }
-  });
-
-  // /daily or /early or "💎 Daily Coins" button
-  onTextCmd(/💎 Daily Coins|\/daily|\/early|Daily Coin/i, async (msg) => {
-    await handleEarlyTrendingCommand(msg.chat.id);
-  });
-
-  // /top or /profits or "🏆 Top Gainers" button
-  onTextCmd(/🏆 Top Gainers|\/top|\/profits|\/leaderboard|Top Early Trending|Top Gainer|Hall of Fame|^top gainers?$|^top$/i, async (msg) => {
-    await handleTopCommand(msg.chat.id);
-  });
-
-  // /flops or /bad or "📉 Daily Flops" button
-  onTextCmd(/📉 Daily Flops|\/flops|\/bad|\/flopped|\/dips|Bad Coin|Daily Flop|^daily flops?$|^flops?$/i, async (msg) => {
-    await handleDailyFlopsCommand(msg.chat.id);
-  });
-
-  // /weekly or /week or "🗓️ Weekly Report"
-  onTextCmd(/🗓️ Weekly Report|\/weekly|\/week|Weekly Report|Weekly Recap|^weekly report$|^weekly recap$|^weekly$/i, async (msg) => {
-    await handleWeeklyReportCommand(msg.chat.id);
-  });
-
-  // /ask or "🤖 AI Co-Pilot"
-  onTextCmd(/🤖 AI Co-Pilot|\/ask(?:\s+(.+))?/i, async (msg, match) => {
-    const question = match?.[1]?.trim();
-    if (!question) {
-      await bot.sendMessage(
-        msg.chat.id,
-        `🤖 <b>AI Trading Co-Pilot</b> 🧠\n\n` +
-          `Ask me anything about today's signals, market trends, or token behavior!\n\n` +
-          `<b>Examples:</b>\n` +
-          `• <code>/ask which coins made the most today?</code>\n` +
-          `• <code>/ask why did our tokens flop?</code>\n` +
-          `• <code>/ask what is the current hottest meta?</code>\n` +
-          `• <code>/audit &lt;mintAddress&gt;</code> to analyze any token address!`,
-        {
-          parse_mode: 'HTML',
-          reply_markup: {
-            inline_keyboard: [
-              [
-                { text: '🏆 Top Gainers', callback_data: 'cmd_top' },
-                { text: '📉 Daily Flops', callback_data: 'cmd_flops' },
-              ],
-              [{ text: '🗓️ Weekly Report', callback_data: 'cmd_weekly' }],
-            ],
-          },
-        }
-      );
-      return;
-    }
-
-    const waitMsg = await bot.sendMessage(msg.chat.id, '⚡ <i>Checking market &amp; on-chain data...</i>', { parse_mode: 'HTML' });
-    try {
-      const { askTradingCoPilot } = await import('./aiIntelligence.js');
-      const answer = await askTradingCoPilot(question);
-      try {
-        await bot.editMessageText(answer, {
-          chat_id: msg.chat.id,
-          message_id: waitMsg.message_id,
-          parse_mode: 'HTML',
-          disable_web_page_preview: true,
-        });
-      } catch {
-        await bot.editMessageText(answer.replace(/<[^>]+>/g, ''), {
-          chat_id: msg.chat.id,
-          message_id: waitMsg.message_id,
-          disable_web_page_preview: true,
-        });
-      }
-    } catch (err: any) {
-      await bot.sendMessage(msg.chat.id, `⚠️ <i>Co-Pilot notice: ${err.message}</i>`, { parse_mode: 'HTML' });
-    }
-  });
-
-  // /audit <mint or ticker>
-  onTextCmd(/\/audit(?:\s+(.+))?/i, async (msg, match) => {
-    const query = match?.[1]?.trim();
-    if (!query) {
-      await bot.sendMessage(
-        msg.chat.id,
-        'ℹ️ <i>Please provide a token mint or ticker symbol:\n<code>/audit &lt;mintAddress or $TICKER&gt;</code>\n\nExamples:\n• <code>/audit BONK</code>\n• <code>/audit $NPC</code>\n• <code>/audit 7GUnr7krtQhJwd6ASY2VUprd9t4c64zcgCsjdmZepump</code></i>',
-        { parse_mode: 'HTML' }
-      );
-      return;
-    }
-
-    const waitMsg = await bot.sendMessage(msg.chat.id, `🔍 <i>Running AI & On-Chain Audit for <code>${escapeHtml(query)}</code>...</i>`, { parse_mode: 'HTML' });
-    try {
-      const { lookupTokenAnalytics, renderTokenAnalyticsCard } = await import('./aiIntelligence.js');
-      const audit = await lookupTokenAnalytics(query);
-
-      if (!audit) {
-        await bot.editMessageText(
-          `⚠️ <i>Could not find an active Solana liquidity pool for "<b>${escapeHtml(query)}</b>" on DexScreener or radar. Check the spelling or provide the raw mint address.</i>`,
-          {
-            chat_id: msg.chat.id,
-            message_id: waitMsg.message_id,
-            parse_mode: 'HTML',
-          }
-        );
-        return;
-      }
-
-      const auditCard = renderTokenAnalyticsCard(audit);
-
-      await bot.editMessageText(auditCard, {
-        chat_id: msg.chat.id,
-        message_id: waitMsg.message_id,
-        parse_mode: 'HTML',
-        disable_web_page_preview: true,
-        reply_markup: {
-          inline_keyboard: [
-            [
-              { text: `📊 Chart $${audit.symbol}`, url: audit.dexUrl || `https://dexscreener.com/solana/${audit.mint}` },
-              { text: '🔍 Solscan', url: `https://solscan.io/token/${audit.mint}` },
-            ],
-            [
-              { text: '⚡ Snipe 0.1 SOL', callback_data: `snipe_quick_0.1_${audit.mint}` },
-              { text: '⚡ Snipe 0.5 SOL', callback_data: `snipe_quick_0.5_${audit.mint}` },
-            ],
-            [
-              { text: '🏆 Top Gainers', callback_data: 'cmd_top' },
-            ],
-          ],
-        },
-      });
-    } catch (err: any) {
-      await bot.sendMessage(msg.chat.id, `⚠️ <i>Audit error: ${err.message}</i>`, { parse_mode: 'HTML' });
-    }
-  });
-
-  // /slm or /gate <mint or ticker>
-  onTextCmd(/\/slm(?:\s+(.+))?|\/gate(?:\s+(.+))?/i, async (msg, match) => {
-    const query = (match?.[1] || match?.[2])?.trim();
-    if (!query) {
-      await bot.sendMessage(
-        msg.chat.id,
-        '🛡️ <b>SLM Quality Gate Meme Coin Evaluator</b>\n\n' +
-          '<i>Autonomous community sentiment, bot-raid filtering &amp; velocity validation ($0.00 cost)</i>\n\n' +
-          '<b>Usage:</b>\n<code>/slm &lt;mintAddress or $TICKER&gt;</code>\n\n' +
-          '<b>Examples:</b>\n' +
-          '• <code>/slm BONK</code>\n' +
-          '• <code>/slm $WIF</code>\n' +
-          '• <code>/slm 7GUnr7krtQhJwd6ASY2VUprd9t4c64zcgCsjdmZepump</code>',
-        { parse_mode: 'HTML' }
-      );
-      return;
-    }
-
-    const waitMsg = await bot.sendMessage(
-      msg.chat.id,
-      `🛡️ <i>Evaluating community sentiment, TG public previews, and on-chain velocity for <code>${escapeHtml(query)}</code>...</i>`,
-      { parse_mode: 'HTML' }
-    );
-
-    try {
-      const { lookupTokenAnalytics, evaluateSlmQualityGate } = await import('./aiIntelligence.js');
-      const audit = await lookupTokenAnalytics(query);
-
-      if (!audit) {
-        await bot.editMessageText(
-          `⚠️ <i>Could not find an active liquidity pool for "<b>${escapeHtml(query)}</b>". Provide the raw mint address.</i>`,
-          {
-            chat_id: msg.chat.id,
-            message_id: waitMsg.message_id,
-            parse_mode: 'HTML',
-          }
-        );
-        return;
-      }
-
-      const m = audit.onChainMetrics;
-      const vol1h = Math.round((audit.volume24h || 24000) / 24);
-      const verdict = await evaluateSlmQualityGate({
-        tokenSymbol: audit.symbol,
-        tokenName: audit.name || audit.symbol,
-        tokenMint: audit.mint,
-        ageMinutes: m?.ageMinutes || 5,
-        marketCap: m?.marketCapUsd || 50000,
-        liquidityUsd: m?.liquidityUsd || 15000,
-        volume1h: vol1h,
-        volume5m: Math.round(vol1h / 12),
-        buySellRatio: audit.buyPressureRatio || 1.5,
-        buys5m: 15,
-        sells5m: 10,
-        holderCount: 300,
-        devHoldingPct: m?.devHoldingPct ?? 0,
-        devSoldPct: m?.devHoldingPct === 0 ? 100 : 0,
-        twitterUrl: audit.webNarrative?.twitterUrl,
-        telegramUrl: audit.webNarrative?.telegramUrl,
-        websiteUrl: audit.webNarrative?.websiteUrl,
-        websiteTextSnippet: audit.webNarrative?.websiteTextSnippet,
-      });
-
-      const isGo = verdict.viabilitySignal === 'GO';
-      const signalBadge = isGo ? '🟢 <b>CONFIRMED (GO)</b>' : '🔴 <b>BLOCKED (NO_GO)</b>';
-      const targets = Array.isArray(verdict.recommendedMultiples) && verdict.recommendedMultiples.length > 0
-        ? verdict.recommendedMultiples.map((m: number) => `${m}X`).join(' • ')
-        : '2X • 4X • 7X';
-      const flagsText = verdict.riskFlags.length > 0
-        ? verdict.riskFlags.map((f: string) => `• ⚠️ ${escapeHtml(f)}`).join('\n')
-        : '• ✅ <i>No dev dump, bot raid, or manipulation flags detected</i>';
-
-      const card = `
-🛡️ <b>SLM Quality Gate:</b> <b>$${escapeHtml(audit.symbol)}</b>
-<i>Autonomous Community Sentiment &amp; Narrative Gatekeeper</i>
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-🚦 <b>Viability Signal:</b> ${signalBadge}
-🔥 <b>Organic Hype Score:</b> <code>${verdict.organicHypeScore}/10</code> (bot raid filter)
-🧠 <b>Narrative Strength:</b> <code>${verdict.narrativeStrength}/10</code>
-🌊 <b>Volume Velocity:</b> <code>${verdict.volumeVelocityAlignment}/10</code>
-
-🎯 <b>Ladder TP Targets:</b> <code>${targets}</code>
-🛡️ <b>Moonbag Trailing Stop:</b> <code>-${verdict.trailingStopLossPct}%</code>
-
-💬 <b>Telegram Preview:</b> ${verdict.telegramAnalyzed ? '✅ Analyzed (Web Preview)' : '⚠️ None found'}
-🐦 <b>Twitter Handle:</b> ${verdict.twitterAnalyzed ? '✅ Verified Profile' : '⚠️ None found'}
-
-⚖️ <b>SLM Analytical Thesis:</b>
-<i>${escapeHtml(verdict.justificationSummary)}</i>
-
-🚩 <b>Guardrail Flags:</b>
-${flagsText}
-      `.trim();
-
-      await bot.editMessageText(card, {
-        chat_id: msg.chat.id,
-        message_id: waitMsg.message_id,
-        parse_mode: 'HTML',
-        disable_web_page_preview: true,
-        reply_markup: {
-          inline_keyboard: [
-            [
-              { text: `📊 Chart $${audit.symbol}`, url: audit.dexUrl || `https://dexscreener.com/solana/${audit.mint}` },
-              { text: '🔍 Solscan', url: `https://solscan.io/token/${audit.mint}` },
-            ],
-            [
-              { text: '⚡ Snipe 0.1 SOL', callback_data: `snipe_quick_0.1_${audit.mint}` },
-              { text: '⚡ Snipe 0.5 SOL', callback_data: `snipe_quick_0.5_${audit.mint}` },
-            ],
-          ],
-        },
-      });
-    } catch (err: any) {
-      await bot.sendMessage(msg.chat.id, `⚠️ <i>SLM Gatekeeper notice: ${err.message}</i>`, { parse_mode: 'HTML' });
-    }
-  });
-
-  // /predict or /gems or /recommend
-  onTextCmd(/\/predict|\/gems|\/recommend/i, async (msg) => {
-    const waitMsg = await bot.sendMessage(msg.chat.id, '🎯 <i>Analyzing live on-chain momentum, buy pressure & radar breakout signals...</i>', { parse_mode: 'HTML' });
-    try {
-      const { predictTopGemsToBuy } = await import('./aiIntelligence.js');
-      const { text, tokens } = await predictTopGemsToBuy();
-
-      const inlineKeyboard: any[] = [];
-      for (const t of tokens) {
-        inlineKeyboard.push([
-          { text: `📊 Chart $${t.tokenSymbol}`, url: `https://dexscreener.com/solana/${t.tokenMint}` },
-          { text: `⚡ Snipe $${t.tokenSymbol} (0.1 SOL)`, callback_data: `snipe_quick_0.1_${t.tokenMint}` },
-        ]);
-      }
-      inlineKeyboard.push([
-        { text: '🔄 Refresh Predictions', callback_data: 'cmd_predict' },
-        { text: '🏆 Top Gainers', callback_data: 'cmd_top' },
-      ]);
-
-      await bot.editMessageText(text, {
-        chat_id: msg.chat.id,
-        message_id: waitMsg.message_id,
-        parse_mode: 'HTML',
-        disable_web_page_preview: true,
-        reply_markup: { inline_keyboard: inlineKeyboard },
-      });
-    } catch (err: any) {
-      await bot.sendMessage(msg.chat.id, `⚠️ <i>Prediction error: ${err.message}</i>`, { parse_mode: 'HTML' });
-    }
-  });
-
-  // /buy or /submit or /trade <mint or ticker>
-  onTextCmd(/\/buy(?:\s+(.+))?|\/submit(?:\s+(.+))?|\/trade(?:\s+(.+))?/i, async (msg, match) => {
-    const query = (match?.[1] || match?.[2] || match?.[3])?.trim();
-    if (!query) {
-      await bot.sendMessage(
-        msg.chat.id,
-        `⚡ <b>Instant Token Audit & Buy</b> 🪙\n\n` +
-          `Submit any Solana token to audit and trade it immediately:\n` +
-          `<code>/buy &lt;mintAddress or $TICKER&gt;</code>\n\n` +
-          `<b>Examples:</b>\n` +
-          `• <code>/buy 7GUnr7krtQhJwd6ASY2VUprd9t4c64zcgCsjdmZepump</code>\n` +
-          `• <code>/buy BONK</code>\n\n` +
-          `<i>Tip: You can also simply paste any Solana contract address directly into this chat!</i>`,
-        { parse_mode: 'HTML' }
-      );
-      return;
-    }
-    await handleUserSubmittedToken(msg.chat.id, query);
+  // Legacy individual exit command is disabled.
+  onTextCmd(/\/exit(?:\s+(.+))?|\/close(?:\s+(.+))?|\/sell(?:\s+(.+))?/i, async (msg) => {
+    await bot.sendMessage(msg.chat.id, 'Trade exits are disabled in this monitoring-only build. No transaction was submitted.', { parse_mode: 'HTML' });
   });
 
   // /milestones or "📈 Price Milestones" button
@@ -1875,98 +971,9 @@ ${flagsText}
     await handlePriceMilestonesCommand(msg.chat.id);
   });
 
-  // /positions or "💼 My Positions" button
-  onTextCmd(/💼 My Positions|\/positions|\/portfolio|My Position/i, async (msg) => {
-    await handlePositionsCommand(msg.chat.id, String(msg.from?.id || msg.chat.id));
-  });
-
-  // "⚙️ Auto-Snipe" button
-  onTextCmd(/⚙️ Auto-Snipe|Auto Snipe Settings/i, async (msg) => {
-    const userId = String(msg.from?.id || msg.chat.id);
-    await handleSnipeStatus(msg.chat.id, userId);
-  });
-
-  // "🟢 Auto-Snipe ON" button
-  onTextCmd(/🟢 Auto-Snipe ON|\/autosnipe\s+on/i, async (msg) => {
-    const userId = String(msg.from?.id || msg.chat.id);
-    await setUserAutoSnipeConfig(userId, { autoSnipeEnabled: true });
-    await bot.sendMessage(msg.chat.id, '🟢 <b>Auto-Snipe is now ENABLED!</b>\nThe bot will automatically snipe approved trades.', { parse_mode: 'HTML' });
-  });
-
-  // "🔴 Auto-Snipe OFF" button
-  onTextCmd(/🔴 Auto-Snipe OFF|\/autosnipe\s+off/i, async (msg) => {
-    const userId = String(msg.from?.id || msg.chat.id);
-    await setUserAutoSnipeConfig(userId, { autoSnipeEnabled: false });
-    await bot.sendMessage(msg.chat.id, '🔴 <b>Auto-Snipe is now DISABLED!</b>\nYou will receive alert signals only.', { parse_mode: 'HTML' });
-  });
-
-  // /autosnipe on|off
-  onTextCmd(/\/autosnipe(?:\s+(on|off))?/i, async (msg, match) => {
-    const userId = String(msg.from?.id || msg.chat.id);
-    const mode = match?.[1]?.toLowerCase();
-    if (mode === 'on') {
-      await setUserAutoSnipeConfig(userId, { autoSnipeEnabled: true });
-      await bot.sendMessage(msg.chat.id, '🟢 <b>Auto-Snipe is now ENABLED!</b>', { parse_mode: 'HTML' });
-    } else if (mode === 'off') {
-      await setUserAutoSnipeConfig(userId, { autoSnipeEnabled: false });
-      await bot.sendMessage(msg.chat.id, '🔴 <b>Auto-Snipe is now DISABLED!</b>', { parse_mode: 'HTML' });
-    } else {
-      await handleSnipeStatus(msg.chat.id, userId);
-    }
-  });
-
-  // /tradesize, /volume, or /allocation [10|15|20|30|40|45|50]
-  onTextCmd(/\/tradesize(?:\s+(\S+))?|\/volume(?:\s+(\S+))?|\/allocation(?:\s+(\S+))?/i, async (msg, match) => {
-    const userId = String(msg.from?.id || msg.chat.id);
-    const rawVal = (match?.[1] || match?.[2] || match?.[3])?.trim();
-
-    if (!rawVal) {
-      await sendTradeSizeSelectionMenu(msg.chat.id, userId);
-      return;
-    }
-
-    const cleanNum = parseInt(rawVal.replace(/^\$/, ''), 10);
-    if (!isValidTradeSizeUsd(cleanNum)) {
-      const pref = await getUserPreferences(userId);
-      await bot.sendMessage(
-        msg.chat.id,
-        `⚠️ <b>Invalid Trade Volume: "${escapeHtml(rawVal)}"</b>\n\n` +
-        `Users may only allocate from the authorized discrete amounts:\n` +
-        `👉 <b>$10, $15, $20, $30, $40, $45, or $50 USD</b>\n\n` +
-        `<i>Tap an option below:</i>`,
-        {
-          parse_mode: 'HTML',
-          reply_markup: buildTradeSizeKeyboard(pref.fixedTradeSizeUsd || 10),
-        }
-      );
-      return;
-    }
-
-    await setUserAutoSnipeConfig(userId, { fixedTradeSizeUsd: cleanNum });
-    await bot.sendMessage(
-      msg.chat.id,
-      `✅ <b>TRADING VOLUME ALLOCATION UPDATED!</b>\n\n` +
-      `• <b>Per-Trade Volume:</b> <b>$${cleanNum.toFixed(2)} USD</b>\n` +
-      `• <b>Execution Fee:</b> 1% applied to every executed trade\n` +
-      `• <b>Profit Fee:</b> 15% applied to profit on winning trades (including manual exits/exit all)\n` +
-      `• <b>Losing Trades:</b> 0% fee (only the initial 1% entry fee)\n` +
-      `• <b>Recommended Minimum Deposit:</b> $1,000 for optimal operation\n\n` +
-      `<i>Your bot will deploy $${cleanNum.toFixed(2)} per position on future trades!</i>`,
-      {
-        parse_mode: 'HTML',
-        reply_markup: {
-          inline_keyboard: [
-            [
-              { text: '⚙️ Change Volume', callback_data: 'cmd_tradesize' },
-              { text: '💼 Wallet Dashboard', callback_data: 'cmd_wallet' },
-            ],
-            [
-              { text: '🚀 /start (Main Menu)', callback_data: 'cmd_start' },
-            ],
-          ],
-        },
-      }
-    );
+  // Legacy trade-configuration commands are kept as a compatibility notice only.
+  onTextCmd(/\/autosnipe(?:\s+\w+)?|\/tradesize(?:\s+\S+)?|\/volume(?:\s+\S+)?|\/allocation(?:\s+\S+)?|Auto-Snipe Settings|Set Trade Volume/i, async (msg) => {
+    await bot.sendMessage(msg.chat.id, 'Auto-Snipe and trade sizing are disabled. SolanaBot currently provides monitoring, risk analysis and alerts only.', { parse_mode: 'HTML' });
   });
 
   // Admin Analytics: /admin or /analytics
@@ -2057,7 +1064,7 @@ ${flagsText}
         msg.chat.id,
         `📥 <b>Ingest @solearlytrending Signal</b>\n\n` +
         `Usage: <code>/ingest &lt;paste post text or mint&gt;</code>\n\n` +
-        `<i>The bot will extract the contract, run the audit, broadcast the alert card, and auto-snipe for all active users.</i>`,
+        `<i>The bot will extract the contract, run the risk audit, broadcast the alert card, and add it to monitoring. No trade is executed or simulated.</i>`,
         { parse_mode: 'HTML' }
       );
       return;
@@ -2072,7 +1079,7 @@ ${flagsText}
         `✅ <b>Signal Ingested & Alerted!</b>\n` +
         `• <b>Token(s):</b> <code>${res.processedMints.join(', ')}</code>\n` +
         `• <b>Alert Card:</b> Sent to official group\n` +
-        `• <b>Auto-Snipe:</b> Dispatched for funded members`,
+        `• <b>Trading:</b> Disabled (monitoring only)`,
         { parse_mode: 'HTML' }
       );
     } else {
@@ -2125,142 +1132,27 @@ ${flagsText}
     await sendUserWalletDashboard(msg.chat.id, String(msg.from?.id || msg.chat.id));
   });
 
-  // /withdraw <solana_address> [amount|all]
-  onTextCmd(/\/withdraw(?:\s+(\S+))?(?:\s+(\S+))?/i, async (msg, match) => {
-    const isGroup = msg.chat.type === 'group' || msg.chat.type === 'supergroup';
-    if (isGroup) {
-      await bot.deleteMessage(msg.chat.id, msg.message_id).catch(() => {});
-      const botUser = env.TELEGRAM_BOT_USERNAME || 'MySolanaSBot';
-      const warn = await bot.sendMessage(
-        msg.chat.id,
-        `🔒 @${msg.from?.username || msg.from?.first_name || 'Trader'}, withdrawals must only be performed in private DM:\n👉 <a href="https://t.me/${botUser}?start=connect">Open Private Chat</a>`,
-        { parse_mode: 'HTML', disable_web_page_preview: true }
-      );
-      setTimeout(() => {
-        bot.deleteMessage(msg.chat.id, warn.message_id).catch(() => {});
-      }, 15_000);
-      return;
-    }
-
-    const userId = String(msg.from?.id || msg.chat.id);
-    const membership = await verifyGroupMembership(userId);
-    if (!membership.isMember) {
-      await bot.sendMessage(
-        msg.chat.id,
-        `⛔ <b>Official Group Membership Required</b>\n\n` +
-        `You must be an active member of our official group to use wallet functions.\n\n` +
-        `👉 <b>Join our official group below:</b>`,
-        {
-          parse_mode: 'HTML',
-          reply_markup: {
-            inline_keyboard: [
-              [{ text: '👥 Join Official Telegram Group ➔', url: 'https://t.me/+wD9SRVli9INlYmNk' }],
-              [{ text: '💼 $1,000 Alpha Model (Zero Deposit)', callback_data: 'cmd_paper_portfolio' }],
-            ],
-          },
-        }
-      );
-      return;
-    }
-
-    const toAddress = match?.[1]?.trim();
-    const amountArg = match?.[2]?.trim()?.toLowerCase() || 'all';
-
-    if (!toAddress || toAddress.length < 32 || toAddress.length > 44) {
-      await bot.sendMessage(
-        msg.chat.id,
-        `💸 <b>WITHDRAW SOL</b>\n\n` +
-        `<b>Usage:</b>\n` +
-        `<code>/withdraw &lt;recipient_solana_address&gt; [amount|all]</code>\n\n` +
-        `<b>Examples:</b>\n` +
-        `• <code>/withdraw 7Vz... 0.5</code> (Withdraws 0.5 SOL)\n` +
-        `• <code>/withdraw 7Vz... all</code> (Withdraws entire balance minus gas)\n\n` +
-        `<i>Safely sweeps your SOL back to your personal Phantom/Solflare wallet or exchange.</i>`,
-        { parse_mode: 'HTML' }
-      );
-      return;
-    }
-
-    const pref = await getUserPreferences(userId);
-    if (!pref.encryptedSecret || !pref.encryptionIv || !pref.encryptionTag) {
-      await bot.sendMessage(
-        msg.chat.id,
-        `⚠️ <i>No wallet connected. Tap /wallet to generate or connect your sniper wallet first.</i>`,
-        { parse_mode: 'HTML' }
-      );
-      return;
-    }
-
-    let userKeypair: any = null;
-    try {
-      userKeypair = decryptUserKeypair(pref.encryptedSecret, pref.encryptionIv, pref.encryptionTag);
-    } catch (err: any) {
-      await bot.sendMessage(msg.chat.id, `❌ Could not decrypt wallet credentials: ${err.message}`);
-      return;
-    }
-
-    const waitMsg = await bot.sendMessage(
-      msg.chat.id,
-      `⏳ <i>Processing withdrawal to <code>${toAddress.slice(0, 6)}...${toAddress.slice(-4)}</code>...</i>`,
-      { parse_mode: 'HTML' }
-    );
-
-    try {
-      const amount = amountArg === 'all' ? ('ALL' as const) : parseFloat(amountArg);
-      const res = await executeSolWithdrawal(userKeypair, toAddress, amount);
-      if (res.success) {
-        const sig = res.signature || '';
-        const explorerUrl = `https://solscan.io/tx/${sig}`;
-        await bot.editMessageText(
-          `💸 <b>WITHDRAWAL SUCCESSFUL!</b>\n\n` +
-          `💰 <b>Amount Sent:</b> <code>${res.solTransferred.toFixed(4)} SOL</code>\n` +
-          `📬 <b>Destination:</b> <code>${toAddress}</code>\n` +
-          `🔗 <b>Transaction Receipt:</b> <a href="${explorerUrl}">${sig ? sig.slice(0, 16) + '...' : 'View Transaction'}</a>`,
-          {
-            chat_id: msg.chat.id,
-            message_id: waitMsg.message_id,
-            parse_mode: 'HTML',
-            disable_web_page_preview: true,
-          }
-        );
-      } else {
-        await bot.editMessageText(`⚠️ Withdrawal failed: ${res.error || 'Unknown error'}`, {
-          chat_id: msg.chat.id,
-          message_id: waitMsg.message_id,
-        });
-      }
-    } catch (err: any) {
-      await bot.editMessageText(`⚠️ Withdrawal error: ${err.message}`, {
-        chat_id: msg.chat.id,
-        message_id: waitMsg.message_id,
-      });
-    }
+  // Legacy withdrawal command is explicitly disabled.
+  onTextCmd(/\/withdraw(?:\s+\S+)?(?:\s+\S+)?/i, async (msg) => {
+    await bot.sendMessage(msg.chat.id, 'Withdrawals are disabled in this monitoring-only build. No transaction was submitted.', { parse_mode: 'HTML' });
   });
 
-  // /help or "❓ Help"
+  // /help or monitoring guide
   onTextCmd(/\/help|❓ Help/i, async (msg) => {
     await bot.sendMessage(
       msg.chat.id,
-      `📖 <b>SOLANA BOT GUIDE & OPERATING PRINCIPLES</b>\n\n` +
-      `📢 <b>CAPITAL REQUIREMENT:</b>\n` +
-      `• A <b>minimum deposit of $1,000</b> (in SOL) is required for the optimal operation of the bot.\n\n` +
-      `🛡️ <b>CORE OPERATING PRINCIPLES:</b>\n` +
-      `• <b>Customizable Trade Volume:</b> Users can allocate per-trade volume from discrete amounts: <b>$10, $15, $20, $30, $40, $45, or $50 USD</b>.\n` +
-      `• <b>Fee Structure:</b>\n` +
-      `  - <b>1% Execution Fee:</b> Applied to every trade executed by the bot.\n` +
-      `  - <b>15% Profit Fee:</b> Applied to profit on winning trades (including manual exits/exit all).\n` +
-      `  - <b>0% Extra on Losses:</b> Only the initial 1% entry fee is incurred.\n` +
-      `• <b>Radar & Safety:</b> Scans breakout gems &lt;2m old with strict RugCheck security (100% LP burnt, mint & freeze revoked).\n` +
-      `• <b>Trend Rider:</b> At 2X, the bot sells 50% to recover initial capital risk-free; remainder rides moonbag runners.\n` +
-      `• <b>Exit Controls:</b> Use <code>/exitall</code> or <code>/exit &lt;mint&gt;</code> anytime to return money to cash.\n\n` +
-      `<b>Quick Commands:</b>\n` +
-      `• /tradesize — Set Volume ($10, $15, $20, $30, $40, $45, $50)\n` +
-      `• /portfolio — Live $1,000 Alpha Portfolio\n` +
-      `• /positions — Active Trades & Exits\n` +
-      `• /exitall — Sell All & Cash Out\n` +
-      `• /autosnipe — Automated Sniping Settings\n` +
-      `• /wallet — Sniper Wallet Dashboard`,
-      { parse_mode: 'HTML' }
+      `📖 <b>SolanaBot Monitoring Guide</b>\\n\\n` +
+      `• /start — Main monitoring dashboard\\n` +
+      `• /scan — Refresh token discovery\\n` +
+      `• /daily — Today's token alerts\\n` +
+      `• /top — Top observed price gainers\\n` +
+      `• /flops — Observed token drawdowns\\n` +
+      `• /milestones — Active price trackers\\n` +
+      `• /weekly — Weekly token monitoring report\\n` +
+      `• /wallet — Wallet controls disabled\\n` +
+      `• /autosnipe, /tradesize, /withdraw — Disabled\\n\\n` +
+      `🛡️ <i>Monitoring and risk analysis only. No paper trades, simulated portfolio, or live transaction execution.</i>`,
+      { parse_mode: 'HTML', disable_web_page_preview: true }
     );
   });
 
@@ -2269,14 +1161,13 @@ ${flagsText}
     try {
       const { getLearnedLossDashboard } = await import('./lossLearner.js');
       const dash = getLearnedLossDashboard();
+      const botUser = env.TELEGRAM_BOT_USERNAME || 'MySolanaSBot';
       await bot.sendMessage(msg.chat.id, dash, {
         parse_mode: 'HTML',
         reply_markup: {
           inline_keyboard: [
-            [
-              { text: '🔄 Refresh Memory & Stats', callback_data: 'cmd_learner' },
-              { text: '🏆 Top Gainers', callback_data: 'cmd_top' },
-            ],
+            [{ text: '💬 Open Private Monitoring Dashboard', url: `https://t.me/${botUser}?start=dashboard` }],
+            [{ text: '🏆 Top Gainers', callback_data: 'cmd_top' }, { text: '📈 Price Milestones', callback_data: 'cmd_milestones' }],
           ],
         },
       });
@@ -2297,83 +1188,16 @@ ${flagsText}
 
     const isGroup = msg.chat.type === 'group' || msg.chat.type === 'supergroup';
 
-    // 1. PUBLIC GROUP & DM GUARDIAN: Detect sensitive private keys
+    // Never ingest or store wallet private keys in this monitoring-only bot.
     if (isValidPrivateKey(text)) {
-      // Purge sensitive message from chat history immediately
       await bot.deleteMessage(msg.chat.id, msg.message_id).catch(() => {});
-
-      if (isGroup) {
-        const warnMsg = await bot.sendMessage(
-          msg.chat.id,
-          `🚨 <b>CRITICAL SECURITY ACTION</b>\n\n` +
-          `@${msg.from?.username || msg.from?.first_name || 'Member'}, you posted a raw private key in a public chat! The message has been deleted immediately to protect your funds.\n\n` +
-          `⚠️ <i>If that wallet held significant funds, please migrate them to a new address immediately. Never share keys publicly!</i>`,
-          { parse_mode: 'HTML' }
-        );
-        setTimeout(() => {
-          bot.deleteMessage(msg.chat.id, warnMsg.message_id).catch(() => {});
-        }, 30_000);
-        return;
-      }
-
-      // 2. PRIVATE DM: Securely ingest & encrypt user's private key
-      const userId = String(msg.from?.id || msg.chat.id);
-      const membership = await verifyGroupMembership(userId);
-      if (!membership.isMember) {
-        await bot.sendMessage(
-          msg.chat.id,
-          `⛔ <b>Official Group Membership Required</b>\n\n` +
-          `To configure a sniper wallet and execute live automated trades, you must be a member of our official community.\n\n` +
-          `👉 <b>Join our official group below:</b>`,
-          {
-            parse_mode: 'HTML',
-            reply_markup: {
-              inline_keyboard: [
-                [{ text: '👥 Join Official Telegram Group ➔', url: 'https://t.me/+wD9SRVli9INlYmNk' }],
-                [{ text: '💼 $1,000 Alpha Model (Zero Deposit)', callback_data: 'cmd_paper_portfolio' }],
-              ],
-            },
-          }
-        );
-        return;
-      }
-
-      try {
-        const keypair = parseKeypair(text);
-        const pubkey = keypair.publicKey.toBase58();
-        const enc = encryptPrivateKey(text);
-
-        await setUserPreferences(userId, {
-          solanaWallet: pubkey,
-          encryptedSecret: enc.ciphertext,
-          encryptionIv: enc.iv,
-          encryptionTag: enc.tag,
-          isMembershipActive: true,
-          telegramChatId: String(msg.chat.id),
-          autoSnipeEnabled: true,
-        });
-
-        await bot.sendMessage(
-          msg.chat.id,
-          `🔐 <b>SNIPER WALLET CONNECTED SECURELY!</b>\n\n` +
-          `🔑 <b>Address:</b> <code>${pubkey}</code>\n` +
-          `🛡️ <b>Security:</b> Your private key was encrypted with AES-256-GCM. Your message was purged immediately from chat.\n` +
-          `💵 <b>Snipe Rule:</b> Locked at <b>$10.00 USD</b> per gem.\n` +
-          `⚡ <b>Auto-Snipe:</b> 🟢 <b>ACTIVE</b>\n\n` +
-          `💡 <i>Deposit SOL to fund trades and gas. You will receive private execution receipts directly here!</i>`,
-          {
-            parse_mode: 'HTML',
-            reply_markup: {
-              inline_keyboard: [
-                [{ text: '💼 View Wallet Dashboard', callback_data: 'cmd_wallet' }],
-                [{ text: '🔴 Disable Auto-Snipe', callback_data: 'snipe_disable' }],
-              ],
-            },
-          }
-        );
-      } catch (err: any) {
-        await bot.sendMessage(msg.chat.id, `❌ Failed to parse or encrypt key: ${err.message}`);
-      }
+      await bot.sendMessage(
+        msg.chat.id,
+        isGroup
+          ? '🚨 A private key was detected and the message was deleted. If it was a real key, treat it as exposed and move funds to a new wallet. Never share private keys in chat.'
+          : '🔒 Wallet connection and transaction execution are disabled. The key message was deleted and the key was not stored. If it was a real key, treat it as exposed and move funds to a new wallet.',
+        { parse_mode: 'HTML' }
+      );
       return;
     }
 
@@ -2430,12 +1254,10 @@ ${flagsText}
     // Ignore known persistent button labels already handled by bot.onText
     const knownButtons = [
       '⚡ scan now', '💎 daily coins', '🏆 top gainers', '📉 daily flops',
-      '🗓️ weekly report', '🤖 ai co-pilot', '📈 price milestones', '💼 my positions',
+      '🗓️ weekly report', '🤖 ai co-pilot', '📈 price milestones',
       '⚙️ auto-snipe', '🟢 auto-snipe on', '🔴 auto-snipe off', '💰 wallet', '❓ help',
       '🚨 exit all trades', 'exit all trades', 'exit all',
-      '🚀 /start', '🚀 start', '💼 $1,000 portfolio', '💼 $500 portfolio',
-      '💼 $1,000 paper', '💼 $500 paper', '💼 $100 paper', '💼 portfolio',
-      '💼 positions', '📊 admin analytics', '💼 set fee wallet'
+      '🚀 /start', '🚀 start', '📊 admin analytics', '💼 set fee wallet'
     ];
     if (knownButtons.some((b) => b === text.toLowerCase())) return;
 
@@ -2449,7 +1271,7 @@ ${flagsText}
         if (msg.chat.type === 'private') {
           await bot.sendMessage(
             msg.chat.id,
-            `✅ <b>Signal Ingested!</b>\nToken(s) alerted and sniped: <code>${ingestRes.processedMints.join(', ')}</code>`,
+            `✅ <b>Signal Ingested!</b>\nToken(s) alerted and monitored: <code>${ingestRes.processedMints.join(', ')}</code>`,
             { parse_mode: 'HTML' }
           );
         }
@@ -2486,7 +1308,7 @@ ${flagsText}
           if (tokenAudit) {
             inlineKeyboard.push([
               { text: `📊 Chart $${tokenAudit.symbol}`, url: tokenAudit.dexUrl || `https://dexscreener.com/solana/${tokenAudit.mint}` },
-              { text: `⚡ Snipe $${tokenAudit.symbol} (0.1 SOL)`, callback_data: `snipe_quick_0.1_${tokenAudit.mint}` },
+              { text: '🚫 Trading Disabled', callback_data: 'cmd_trade_disabled' },
             ]);
           }
         } else if (isRecQuery) {
@@ -2494,7 +1316,7 @@ ${flagsText}
           for (const t of tokens.slice(0, 2)) {
             inlineKeyboard.push([
               { text: `📊 Chart $${t.tokenSymbol}`, url: `https://dexscreener.com/solana/${t.tokenMint}` },
-              { text: `⚡ Snipe $${t.tokenSymbol}`, callback_data: `snipe_quick_0.1_${t.tokenMint}` },
+              { text: '🚫 Trading Disabled', callback_data: 'cmd_trade_disabled' },
             ]);
           }
         }
@@ -2565,10 +1387,6 @@ ${flagsText}
                   { text: '🔍 Solscan', url: `https://solscan.io/token/${audit.mint}` },
                 ],
                 [
-                  { text: `⚡ Snipe 0.1 SOL`, callback_data: `snipe_quick_0.1_${audit.mint}` },
-                  { text: `⚡ Snipe 0.5 SOL`, callback_data: `snipe_quick_0.5_${audit.mint}` },
-                ],
-                [
                   { text: '🏆 Top Gainers', callback_data: 'cmd_top' },
                 ],
               ],
@@ -2585,7 +1403,7 @@ ${flagsText}
         for (const t of tokens.slice(0, 3)) {
           predButtons.push([
             { text: `📊 Chart $${t.tokenSymbol}`, url: `https://dexscreener.com/solana/${t.tokenMint}` },
-            { text: `⚡ Snipe $${t.tokenSymbol}`, callback_data: `snipe_quick_0.1_${t.tokenMint}` },
+            { text: '🚫 Trading Disabled', callback_data: 'cmd_trade_disabled' },
           ]);
         }
 
@@ -2691,25 +1509,8 @@ ${flagsText}
       if (data === 'cmd_start') {
         adminAwaitingWalletInput.delete(userId);
         await sendWelcomeDashboard(chatId, userId);
-      } else if (data === 'cmd_tradesize') {
-        await sendTradeSizeSelectionMenu(chatId, userId, msgId);
-      } else if (data === 'cmd_autosnipe') {
-        await handleSnipeStatus(chatId, userId, msgId);
-      } else if (data?.startsWith('set_tradesize_')) {
-        const amt = parseInt(data.replace('set_tradesize_', ''), 10);
-        if (isValidTradeSizeUsd(amt)) {
-          await setUserAutoSnipeConfig(userId, { fixedTradeSizeUsd: amt });
-          try {
-            await bot.answerCallbackQuery(query.id, { text: `✅ Trade volume updated to $${amt}!`, show_alert: false });
-          } catch {}
-          await sendTradeSizeSelectionMenu(chatId, userId, msgId);
-        }
-      } else if (data === 'cmd_paper_portfolio') {
-        await handlePaperPortfolioCommand(chatId, userId);
-      } else if (data === 'cmd_view_alpha_benchmark') {
-        await handlePaperPortfolioCommand(chatId, userId, true);
-      } else if (data === 'cmd_paper_reset') {
-        await handlePaperResetCommand(chatId);
+      } else if (data === 'cmd_tradesize' || data === 'cmd_autosnipe' || data === 'cmd_snipe_menu' || data?.startsWith('set_tradesize_')) {
+        await bot.sendMessage(chatId, 'Auto-Snipe and trade sizing are disabled. Monitoring and alerts only.', { parse_mode: 'HTML' });
       } else if (data === 'cmd_scan') {
         await bot.sendMessage(chatId, '🔍 <i>Scanning DexScreener & Pump.fun for fresh 2-minute breakout gems...</i>', { parse_mode: 'HTML' });
         const { runEarlyTrendingRadarCycle } = await import('./earlyTrending.js');
@@ -2727,7 +1528,7 @@ ${flagsText}
         for (const t of tokens) {
           predButtons.push([
             { text: `📊 Chart $${t.tokenSymbol}`, url: `https://dexscreener.com/solana/${t.tokenMint}` },
-            { text: `⚡ Snipe $${t.tokenSymbol} (0.1 SOL)`, callback_data: `snipe_quick_0.1_${t.tokenMint}` },
+            { text: '🚫 Trading Disabled', callback_data: 'cmd_trade_disabled' },
           ]);
         }
         predButtons.push([
@@ -2756,95 +1557,6 @@ ${flagsText}
         } else {
           await sendUserWalletDashboard(chatId, userId, msgId);
         }
-      } else if (data === 'wallet_generate_burner') {
-        const membership = await verifyGroupMembership(userId);
-        if (!membership.isMember) {
-          await bot.sendMessage(
-            chatId,
-            `⛔ <b>Official Group Membership Required</b>\n\n` +
-            `To generate a dedicated sniper wallet and execute live automated trades, you must be a member of our official community.\n\n` +
-            `👉 <b>Join our official group below</b>, then tap <b>[Verify Access]</b> to generate your wallet:`,
-            {
-              parse_mode: 'HTML',
-              reply_markup: {
-                inline_keyboard: [
-                  [{ text: '👥 Join Official Telegram Group ➔', url: 'https://t.me/+wD9SRVli9INlYmNk' }],
-                  [{ text: '🔄 Verify Access & Open Wallet', callback_data: 'cmd_wallet' }],
-                  [{ text: '💼 $1,000 Alpha Model (Zero Deposit)', callback_data: 'cmd_paper_portfolio' }],
-                ],
-              },
-            }
-          );
-          return;
-        }
-
-        const burner = generateBurnerWallet();
-        await setUserPreferences(userId, {
-          solanaWallet: burner.publicKey,
-          encryptedSecret: burner.encrypted.ciphertext,
-          encryptionIv: burner.encrypted.iv,
-          encryptionTag: burner.encrypted.tag,
-          isMembershipActive: true,
-          telegramChatId: String(chatId),
-          autoSnipeEnabled: true,
-        });
-
-        const burnerMsg = `
-✨ <b>DEDICATED SNIPER WALLET GENERATED!</b> ✨
-
-🔑 <b>Public Address:</b>
-<code>${burner.publicKey}</code>
-<i>(Deposit SOL here to fund trades and network gas)</i>
-
-🔐 <b>Private Key (Export / Backup):</b>
-<code>${burner.privateKeyBase58}</code>
-
-⚠️ <b>CRITICAL SECURITY RULES:</b>
-1. <b>Copy and import this private key into Phantom or Solflare right now!</b>
-2. Never store your life savings here — this is a high-speed sniper burner.
-3. Universal Rule: All trades are strictly <b>$10.00 USD</b>.
-4. Once you have safely backed up your private key, tap the button below to permanently delete this message!
-`.trim();
-
-        await bot.sendMessage(chatId, burnerMsg, {
-          parse_mode: 'HTML',
-          reply_markup: {
-            inline_keyboard: [
-              [{ text: '🗑️ I Have Backed Up - Delete This Message', callback_data: 'delete_burner_msg' }],
-              [{ text: '💼 Open Wallet Dashboard', callback_data: 'cmd_wallet' }],
-            ],
-          },
-        });
-      } else if (data === 'delete_burner_msg') {
-        if (msgId) {
-          await bot.deleteMessage(chatId, msgId).catch(() => {});
-        }
-        await bot.sendMessage(
-          chatId,
-          `🔒 <b>Sensitive credentials message deleted from chat.</b>\n\n` +
-          `Your wallet remains safely encrypted with AES-256-GCM in the bot's secure vault.\n` +
-          `You are all set to snipe gems!`,
-          {
-            parse_mode: 'HTML',
-            reply_markup: {
-              inline_keyboard: [
-                [{ text: '💼 Open Wallet Dashboard', callback_data: 'cmd_wallet' }],
-              ],
-            },
-          }
-        );
-      } else if (data === 'wallet_withdraw') {
-        await bot.sendMessage(
-          chatId,
-          `💸 <b>WITHDRAW SOL</b>\n\n` +
-          `To withdraw your SOL back to your personal Phantom/Solflare or Exchange wallet, send the following command:\n\n` +
-          `<code>/withdraw &lt;your_solana_address&gt; [amount|all]</code>\n\n` +
-          `<b>Examples:</b>\n` +
-          `• <code>/withdraw 8xPt... 0.5</code> (Withdraws 0.5 SOL)\n` +
-          `• <code>/withdraw 8xPt... all</code> (Withdraws entire balance minus gas)\n\n` +
-          `<i>Note: Withdrawals must be sent here in private DM, never in the public group!</i>`,
-          { parse_mode: 'HTML' }
-        );
       } else if (data === 'cmd_learner') {
         const { getLearnedLossDashboard } = await import('./lossLearner.js');
         const dash = getLearnedLossDashboard();
@@ -2862,13 +1574,13 @@ ${flagsText}
       } else if (data === 'cmd_help') {
         await bot.sendMessage(
           chatId,
-          `📖 <b>Quick Bot Guide & Operating Principles:</b>\n` +
-          `• <b>Optimal Capital:</b> Minimum deposit of $1,000 (in SOL) recommended for optimal operation\n` +
-          `• <b>Customizable Volume:</b> Select $10, $15, $20, $30, $40, $45, or $50 per trade (/tradesize)\n` +
-          `• <b>Transparent Fees:</b> 1% entry fee • 15% profit fee on winning trades (including manual exits) • 0% fee on loss\n` +
-          `• <b>Continuous Radar:</b> Scans breakout gems every 35s with strict RugCheck security\n` +
-          `• <b>Trend Rider:</b> At 2X, sells 50% to recover initial capital risk-free; moonbag rides uncapped\n` +
-          `• <b>Commands:</b> <code>/tradesize</code>, <code>/portfolio</code>, <code>/positions</code>, <code>/exitall</code>, <code>/predict</code>`,
+          `📖 <b>SolanaBot Monitoring Guide:</b>\n` +
+          `• Multi-source token discovery and market-data monitoring\n` +
+          `• Token metadata, on-chain risk checks and AI-assisted summaries\n` +
+          `• Daily alerts, top observed gainers, drawdown reports and price milestones\n` +
+          `• Commands: <code>/scan</code>, <code>/daily</code>, <code>/top</code>, <code>/flops</code>, <code>/milestones</code>, <code>/weekly</code>, <code>/audit</code>\n` +
+          `• Trading, wallet generation, deposits and withdrawals are disabled\n` +
+          `• No paper trades, simulated portfolio, or live transaction execution`,
           { parse_mode: 'HTML' }
         );
       } else if (data === 'cmd_early') {
@@ -2893,10 +1605,6 @@ ${flagsText}
         );
       } else if (data === 'cmd_milestones') {
         await handlePriceMilestonesCommand(chatId);
-      } else if (data === 'cmd_positions') {
-        await handlePositionsCommand(chatId, userId);
-      } else if (data === 'cmd_snipe_menu') {
-        await handleSnipeStatus(chatId, userId, msgId);
       } else if (data?.startsWith('daily_card_')) {
         const idx = parseInt(data.replace('daily_card_', ''), 10);
         if (!isNaN(idx)) {
@@ -2927,219 +1635,12 @@ ${flagsText}
         }
       } else if (data?.startsWith('wallets_') || data === 'cmd_wallets' || data === 'cmd_discover' || data === 'cmd_filter') {
         await sendWelcomeDashboard(chatId);
-      } else if (data === 'snipe_enable') {
-        await setUserAutoSnipeConfig(userId, { autoSnipeEnabled: true });
-        await bot.sendMessage(
-          chatId,
-          '🟢 <b>Auto-Snipe is now ENABLED!</b>\nYour deposited funds will be automatically used to snipe verified radar gems ($10.00 / entry).',
-          { parse_mode: 'HTML' }
-        );
-        if (msgId) {
-          await handleSnipeStatus(chatId, userId, msgId).catch(() => {});
-        }
-      } else if (data === 'snipe_disable') {
-        await setUserAutoSnipeConfig(userId, { autoSnipeEnabled: false });
-        await bot.sendMessage(
-          chatId,
-          '⏸️ <b>Auto-Snipe is now DISABLED!</b>\nNo funds will be allocated for trading unless you manually initiate a transaction.',
-          { parse_mode: 'HTML' }
-        );
-        if (msgId) {
-          await handleSnipeStatus(chatId, userId, msgId).catch(() => {});
-        }
-      } else if (data?.startsWith('snipe_set_')) {
-        const amt = parseFloat(data.replace('snipe_set_', ''));
-        if (!isNaN(amt)) {
-          await setUserAutoSnipeConfig(userId, { autoSnipeSolAmount: amt, autoSnipeEnabled: true });
-          await bot.sendMessage(chatId, `✅ <b>Snipe size updated to ${amt} SOL!</b> Auto-snipe is <b>ACTIVE</b> 🟢`, { parse_mode: 'HTML' });
-        }
-      } else if (data?.startsWith('snipe_quick_')) {
-        const parts = data.split('_');
-        const mint = parts[3] || parts[2];
-        if (mint) {
-          const membership = await verifyGroupMembership(userId);
-          if (!membership.isMember) {
-            await bot.sendMessage(
-              chatId,
-              `⛔ <b>Official Group Membership Required</b>\n\n` +
-              `You must be an active member of our official community to execute live trades.\n\n` +
-              `👉 <b>Join our official group below:</b>`,
-              {
-                parse_mode: 'HTML',
-                reply_markup: {
-                  inline_keyboard: [
-                    [{ text: '👥 Join Official Telegram Group ➔', url: 'https://t.me/+wD9SRVli9INlYmNk' }],
-                    [{ text: '💼 $1,000 Alpha Model (Zero Deposit)', callback_data: 'cmd_paper_portfolio' }],
-                  ],
-                },
-              }
-            );
-            return;
-          }
-
-          const pref = await getUserPreferences(userId);
-          if (!pref.encryptedSecret || !pref.encryptionIv || !pref.encryptionTag) {
-            const botUser = env.TELEGRAM_BOT_USERNAME || 'MySolanaSBot';
-            const promptMsg = await bot.sendMessage(
-              chatId,
-              `⚠️ @${query.from.username || query.from.first_name || 'Trader'}, you haven't linked a sniper wallet yet!\n👉 <a href="https://t.me/${botUser}?start=connect">Click here to generate or connect your wallet</a>`,
-              { parse_mode: 'HTML' }
-            );
-            setTimeout(() => {
-              bot.deleteMessage(chatId, promptMsg.message_id).catch(() => {});
-            }, 20_000);
-            return;
-          }
-
-          try {
-            const keypair = decryptUserKeypair(pref.encryptedSecret, pref.encryptionIv, pref.encryptionTag);
-            const tradeSol = await getSolForFixedUsd(pref.fixedTradeSizeUsd || 10.0);
-
-            // Execute personalized trade
-            const snipeResult = await executeUserSnipeTrade(
-              {
-                userId,
-                telegramChatId: userId,
-                keypair,
-                slippageBps: Math.round((pref.maxSlippagePercent || 15) * 100),
-                priorityFeeLamports: pref.priorityFeeLamports || 100_000,
-              },
-              mint,
-              tradeSol
-            );
-
-            // Route receipt strictly to user's private DM
-            await dispatchSnipeNotification(snipeResult, userId);
-
-            // In group, show subtle ephemeral confirmation
-            if (String(chatId) !== userId) {
-              const confirmMsg = await bot.sendMessage(
-                chatId,
-                `⚡ @${query.from.username || query.from.first_name || 'Trader'}, your <b>$10.00</b> snipe was submitted! Check your private DM for receipt.`,
-                { parse_mode: 'HTML' }
-              );
-              setTimeout(() => {
-                bot.deleteMessage(chatId, confirmMsg.message_id).catch(() => {});
-              }, 15_000);
-            }
-          } catch (err: any) {
-            await bot.sendMessage(userId, `⚠️ Snipe execution error: ${err.message}`).catch(() => {});
-          }
-        }
-      } else if (data?.startsWith('sell_quick_')) {
-        const parts = data.split('_');
-        const pct = parseFloat(parts[2]) || 100;
-        const mint = parts[3];
-        if (mint) {
-          const pref = await getUserPreferences(userId);
-          if (pref.encryptedSecret && pref.encryptionIv && pref.encryptionTag) {
-            try {
-              const sellResult = await executeUserSnipeSell(
-                userId,
-                mint,
-                undefined,
-                undefined,
-                pct
-              );
-
-              // Route sell receipt strictly to user's private DM
-              await dispatchSnipeSellNotification(sellResult, userId);
-
-              if (String(chatId) !== userId) {
-                const confirmMsg = await bot.sendMessage(
-                  chatId,
-                  `🚪 @${query.from.username || query.from.first_name || 'Trader'}, sell order executed! Check your private DM.`,
-                  { parse_mode: 'HTML' }
-                );
-                setTimeout(() => {
-                  bot.deleteMessage(chatId, confirmMsg.message_id).catch(() => {});
-                }, 15_000);
-              }
-            } catch (err: any) {
-              await bot.sendMessage(userId, `⚠️ Sell execution error: ${err.message}`).catch(() => {});
-            }
-          } else {
-            // Paper / operator fallback
-            const sellResult = await executeSnipeSell(mint, undefined, undefined, pct);
-            await dispatchSnipeSellNotification(sellResult, chatId);
-          }
-        }
-      } else if (data === 'cmd_exit_all') {
-        await bot.sendMessage(chatId, '⏳ <i>Liquidating all active trades & returning money to account...</i>', { parse_mode: 'HTML' });
-        const { exitAllPaperPositions } = await import('./paperTrading.js');
-        const { exitAllSnipedPositions } = await import('./sniper.js');
-        const paperExit = await exitAllPaperPositions('MANUAL_EXIT_ALL');
-        const snipeExit = await exitAllSnipedPositions();
-
-        let exitMsg = `🚨 <b>ALL TRADES EXITED</b>\n\n`;
-        const totalCount = paperExit.count + snipeExit.count;
-        if (totalCount > 0) {
-          const totalProfitable = paperExit.profitableCount + snipeExit.profitableCount;
-          const totalLosing = paperExit.losingCount + snipeExit.losingCount;
-
-          exitMsg += `• <b>Total Closed:</b> <b>${totalCount} trade(s)</b>\n`;
-          exitMsg += `• <b>Profitable Exits:</b> <b>${totalProfitable}</b> (15% profit fee applied)\n`;
-          if (paperExit.totalProfitFeesUsd > 0) {
-            exitMsg += `  └ <i>Model Profit Fees: -$${paperExit.totalProfitFeesUsd.toFixed(2)} USD</i>\n`;
-          }
-          if (snipeExit.totalProfitFeeSol > 0) {
-            exitMsg += `  └ <i>Live Profit Fees: -${snipeExit.totalProfitFeeSol.toFixed(4)} SOL</i>\n`;
-          }
-          exitMsg += `• <b>Losing Exits:</b> <b>${totalLosing}</b> (0% fee charged; 1% entry fee only)\n\n`;
-
-          if (paperExit.totalReturnedUsd > 0) {
-            exitMsg += `💰 <b>Returned to Cash:</b> <b>+$${paperExit.totalReturnedUsd.toFixed(2)} USD</b>\n`;
-          }
-          if (snipeExit.totalSol > 0) {
-            exitMsg += `💰 <b>Returned SOL:</b> <b>+${snipeExit.totalSol.toFixed(3)} SOL</b>\n`;
-          }
-          exitMsg += `💼 <b>Liquid Cash:</b> <code>$${paperExit.newLiquidCashUsd.toFixed(2)} USD</code>`;
-        } else {
-          exitMsg += `ℹ️ <i>No open trades. Cash balance: $${paperExit.newLiquidCashUsd.toFixed(2)} USD</i>`;
-        }
-
-        await bot.sendMessage(chatId, exitMsg, {
-          parse_mode: 'HTML',
-          reply_markup: {
-            inline_keyboard: [
-              [
-                { text: '💼 View Portfolio', callback_data: 'cmd_paper_portfolio' },
-                { text: '🏆 Top Gainers', callback_data: 'cmd_top' },
-              ],
-            ],
-          },
-        });
-      } else if (data?.startsWith('cmd_exit_single_')) {
-        const target = data.replace('cmd_exit_single_', '');
-        await bot.sendMessage(chatId, `⏳ <i>Exiting trade <code>${target}</code>...</i>`, { parse_mode: 'HTML' });
-        const { exitPaperPosition } = await import('./paperTrading.js');
-        const { exitSnipedPosition } = await import('./sniper.js');
-        const paperRes = await exitPaperPosition(target);
-        const snipeRes = await exitSnipedPosition(target);
-
-        let replyMsg = `🚨 <b>TRADE EXITED</b>\n`;
-        if (paperRes.success) {
-          replyMsg += `• Token: <b>$${escapeHtml(paperRes.tokenSymbol)}</b>\n`;
-          replyMsg += `• Returned to Cash: <b>+$${paperRes.netReturnUsd.toFixed(2)} USD</b>\n`;
-          replyMsg += `💼 <b>Liquid Cash:</b> <code>$${paperRes.newLiquidCashUsd.toFixed(2)} USD</code>`;
-        } else if (snipeRes.success) {
-          replyMsg += `• Token: <b>$${escapeHtml(snipeRes.tokenSymbol || target)}</b>\n`;
-          replyMsg += `• Returned: <b>+${snipeRes.solAmount.toFixed(3)} SOL</b>`;
-        } else {
-          replyMsg += `⚠️ <i>No active trade found for "${escapeHtml(target)}"</i>`;
-        }
-
-        await bot.sendMessage(chatId, replyMsg, {
-          parse_mode: 'HTML',
-          reply_markup: {
-            inline_keyboard: [
-              [
-                { text: '💼 View Portfolio', callback_data: 'cmd_paper_portfolio' },
-                { text: '💼 My Positions', callback_data: 'cmd_positions' },
-              ],
-            ],
-          },
-        });
+      } else if (data === 'snipe_enable' || data === 'snipe_disable' || data?.startsWith('snipe_set_')) {
+        await bot.sendMessage(chatId, 'Auto-Snipe is disabled in this monitoring-only build. No transaction or simulated trade will be created.');
+      } else if (data?.startsWith('snipe_quick_') || data === 'cmd_trade_disabled') {
+        await bot.sendMessage(chatId, 'Trading is disabled in this monitoring-only build. Token audit and alerts do not execute transactions.', { parse_mode: 'HTML' });
+      } else if (data === 'cmd_exit_all' || data?.startsWith('cmd_exit_single_')) {
+        await bot.sendMessage(chatId, 'Trade exits are disabled in this monitoring-only build. No transaction was submitted.', { parse_mode: 'HTML' });
       } else if (data === 'cmd_admin_analytics') {
         adminAwaitingWalletInput.delete(userId);
         const isAdmin = await isGroupAdminOrOwner(chatId, userId);
@@ -3233,7 +1734,7 @@ ${flagsText}
     bot.startPolling({ restart: true }).catch((err) => {
       console.warn('⚠️ Telegram polling start skipped:', err.message);
     });
-    console.log('🤖 Telegram interactive command listeners activated (/daily, /top, /milestones, /positions, /autosnipe)');
+    console.log('🤖 Telegram monitoring command listeners activated (/daily, /top, /milestones)');
   }
 }
 
@@ -3362,46 +1863,18 @@ async function handlePriceMilestonesCommand(chatId: number | string): Promise<vo
       tokens = await getActiveTrackedTokens();
     }
 
-    let isPaperMilestone = false;
-    if (tokens.length === 0) {
-      const { getPaperPortfolioSummary } = await import('./paperTrading.js');
-      const paperSummary = await getPaperPortfolioSummary();
-      if (paperSummary.activePositions.length > 0) {
-        isPaperMilestone = true;
-        tokens = paperSummary.activePositions.map((pos) => {
-          const curPrice = pos.currentPriceUsd || pos.entryPriceUsd;
-          const gainPct = pos.entryPriceUsd > 0
-            ? ((curPrice - pos.entryPriceUsd) / pos.entryPriceUsd) * 100
-            : 0;
-          const topMilestone = Math.max(0, Math.floor(gainPct / 50) * 50);
-          const dipMilestone = gainPct < 0 ? Math.floor(gainPct / 50) * 50 : 0;
-          return {
-            tokenMint: pos.tokenMint,
-            tokenSymbol: pos.tokenSymbol,
-            entryPriceUsd: pos.entryPriceUsd,
-            lastAlertedPriceUsd: curPrice,
-            lastMilestonePct: topMilestone,
-            lastDipMilestonePct: dipMilestone,
-            dexUrl: pos.dexUrl || `https://dexscreener.com/solana/${pos.tokenMint}`,
-            pairAddress: null,
-          };
-        });
-      }
-    }
-
     if (tokens.length === 0) {
       await bot.sendMessage(
         chatId,
-        `📈 <b>Price Milestone Trackers ($1,000 Model Baseline)</b> 🎯\n\n` +
+        `📈 <b>Price Milestone Trackers</b> 🎯\n\n` +
           `ℹ️ <b>Awaiting Active Breakout Gems</b>\n` +
-          `<i>The bot scans DexScreener continuously. As soon as a gem is sniped in the $1,000 Paper Model Portfolio, its real-time +50% pumps and -50% dips will appear here!</i>`,
+          `<i>The monitoring service tracks discovered tokens and reports their market-price milestones. Trading and simulated portfolios are disabled.</i>`,
         {
           parse_mode: 'HTML',
           reply_markup: {
             inline_keyboard: [
               [
-                { text: '💼 $1,000 Portfolio', callback_data: 'cmd_paper_portfolio' },
-                { text: '🏆 Top Gainers', callback_data: 'cmd_top' },
+                        { text: '🏆 Top Gainers', callback_data: 'cmd_top' },
               ],
               [{ text: '🚀 /start (Main Menu)', callback_data: 'cmd_start' }],
             ],
@@ -3421,9 +1894,7 @@ async function handlePriceMilestonesCommand(chatId: number | string): Promise<vo
     // Display top 8 tokens so message cleanly stays under Telegram 4,096 limit
     const displayTokens = sortedTokens.slice(0, 8);
 
-    let report = isPaperMilestone
-      ? `📈 <b>ACTIVE 50% PRICE MILESTONE TRACKERS ($1,000 Model)</b> 🎯\n<i>Tracking real-time price milestones from the $1,000 Paper Money Model Portfolio.</i>\n\n`
-      : `📈 <b>ACTIVE 50% PRICE MILESTONE TRACKERS</b> 🎯\n<i>Continuous price checks every 60s (Zero RPC credit usage via DexScreener).</i>\n\n`;
+    let report = `📈 <b>ACTIVE 50% PRICE MILESTONE TRACKERS</b> 🎯\n<i>Continuous price checks every 60s (Zero RPC credit usage via DexScreener).</i>\n\n`;
 
     for (const t of displayTokens) {
       const dexscreenerUrl = getDexScreenerUrl(t);
@@ -3449,7 +1920,6 @@ async function handlePriceMilestonesCommand(chatId: number | string): Promise<vo
     });
     milestoneButtons.push([
       { text: '🏆 Top Gainers', callback_data: 'cmd_top' },
-      { text: '💼 My Positions', callback_data: 'cmd_positions' },
     ]);
     milestoneButtons.push([
       { text: '🚀 /start (Main Menu)', callback_data: 'cmd_start' },
@@ -3619,10 +2089,6 @@ export async function handleTokenDeepLink(chatId: number | string, tokenMint: st
           { text: '📊 DexScreener', url: dexscreenerUrl },
           { text: '🔍 Solscan', url: `https://solscan.io/token/${token.tokenMint}` },
         ],
-        [
-          { text: '⚡ Snipe 0.1 SOL', callback_data: `snipe_quick_0.1_${token.tokenMint}` },
-          { text: '⚡ Snipe 0.5 SOL', callback_data: `snipe_quick_0.5_${token.tokenMint}` },
-        ],
       ];
 
       await bot.sendMessage(chatId, card, {
@@ -3653,10 +2119,6 @@ Price: <b>$${market.priceUsd.toFixed(6)}</b> | 24h Vol: <b>${formatUsd(market.an
             [
               { text: '📊 DexScreener', url: `https://dexscreener.com/solana/${tokenMint}` },
               { text: '🔍 Solscan', url: `https://solscan.io/token/${tokenMint}` },
-            ],
-            [
-              { text: '⚡ Snipe 0.1 SOL', callback_data: `snipe_quick_0.1_${tokenMint}` },
-              { text: '⚡ Snipe 0.5 SOL', callback_data: `snipe_quick_0.5_${tokenMint}` },
             ],
           ],
         },
@@ -3753,7 +2215,6 @@ export async function handleTopCommand(chatId: number | string): Promise<void> {
       ],
       [
         { text: '📈 Price Milestones', callback_data: 'cmd_milestones' },
-        { text: '💼 My Positions', callback_data: 'cmd_positions' },
       ],
       [
         { text: '🚀 /start (Main Menu)', callback_data: 'cmd_start' },
@@ -3899,7 +2360,7 @@ export async function handleDailyFlopsCommand(chatId: number | string): Promise<
       report += `   🔗 <a href="${dexscreenerUrl}">[DexScreener Live Chart]</a>\n\n`;
     });
 
-    report += `🛡️ <i>Auto-Snipe protection: Trailing Stop-Loss cuts risk at -25% to protect capital!</i>`;
+    report += `🛡️ <i>Price movement monitoring only. Trading execution is disabled.</i>`;
 
     const flopButtons: any[][] = [];
     // Direct DexScreener chart links for top flopped tokens (2 per row)
@@ -3976,7 +2437,6 @@ export async function handleWeeklyReportCommand(chatId: number | string): Promis
       ],
       [
         { text: '📈 Price Milestones', callback_data: 'cmd_milestones' },
-        { text: '💼 My Positions', callback_data: 'cmd_positions' },
       ],
       [
         { text: '🚀 /start (Main Menu)', callback_data: 'cmd_start' },
@@ -4012,229 +2472,13 @@ export async function handleWeeklyReportCommand(chatId: number | string): Promis
 }
 
 /**
- * Displays Active Sniped Positions, Live PnL, and TP/SL status (/positions)
- */
-async function handlePositionsCommand(chatId: number | string, userId?: string): Promise<void> {
-  try {
-    const effectiveUserId = userId || String(chatId);
-    const userPositions = getUserActivePositions(effectiveUserId);
-    let active = userPositions.length > 0 ? userPositions : getActivePositions();
-    const all = getAllPositions();
-
-    let isPaperFallback = false;
-    let paperPositions: any[] = [];
-
-    // Unfunded / Paper Money Fallback: If no live positions exist, use the $1,000 Paper Money portfolio!
-    if (active.length === 0) {
-      const { getPaperPortfolioSummary } = await import('./paperTrading.js');
-      const paperSummary = await getPaperPortfolioSummary();
-      if (paperSummary.activePositions.length > 0) {
-        isPaperFallback = true;
-        paperPositions = paperSummary.activePositions;
-      }
-    }
-
-    if (active.length === 0 && paperPositions.length === 0 && all.length === 0) {
-      await bot.sendMessage(
-        chatId,
-        `💼 <b>POSITIONS ($1,000 Model Baseline)</b>\n\nℹ️ <i>No open positions right now. Tap a coin alert or enable Auto-Snipe to trade.</i>`,
-        {
-          parse_mode: 'HTML',
-          reply_markup: {
-            inline_keyboard: [
-              [
-                { text: '💼 $1,000 Portfolio', callback_data: 'cmd_paper_portfolio' },
-                { text: '⚙️ Auto-Snipe Settings', callback_data: 'cmd_snipe_menu' },
-              ],
-              [{ text: '🚀 /start (Main Menu)', callback_data: 'cmd_start' }],
-            ],
-          },
-        }
-      );
-      return;
-    }
-
-    if (isPaperFallback) {
-      let report = `💼 <b>POSITIONS ($1,000 Paper Model • Unfunded)</b> (${paperPositions.length} active)\n\n`;
-      report += `ℹ️ <i>Showing open positions from the $1,000 Alpha Model Portfolio. Deposit SOL into your dedicated wallet to trade with live funds.</i>\n\n`;
-
-      const maxToShow = 10;
-      paperPositions.slice(0, maxToShow).forEach((pos, idx) => {
-        const gainPct = (((pos.currentPriceUsd - pos.entryPriceUsd) / pos.entryPriceUsd) * 100).toFixed(1);
-        const isUp = Number(gainPct) >= 0;
-        const emoji = isUp ? '🟢' : '🔴';
-        const chartUrl = pos.dexUrl || `https://dexscreener.com/solana/${pos.tokenMint}`;
-        const statusBadge = pos.status === 'PARTIAL_TP_2X' ? ' [🌙 MOONBAG]' : '';
-        const mult = (pos.currentPriceUsd / Math.max(0.00000001, pos.entryPriceUsd)).toFixed(2);
-
-        report += `${emoji} <b>#${idx + 1}.</b> <a href="${chartUrl}"><b>$${escapeHtml(pos.tokenSymbol)}</b></a>${statusBadge} • <b>${isUp ? '+' : ''}${gainPct}%</b> (<code>${mult}X</code>)\n`;
-        report += `   Entry: <code>${formatUnitPrice(pos.entryPriceUsd)}</code> ➔ Now: <code>${formatUnitPrice(pos.currentPriceUsd)}</code>\n`;
-        report += `   Invested: <code>$${pos.investedUsd.toFixed(2)} USD</code> | Peak: <code>${pos.peakMultiplier.toFixed(2)}X</code>\n\n`;
-      });
-
-      if (paperPositions.length > maxToShow) {
-        report += `<i>... and ${paperPositions.length - maxToShow} more active model positions</i>\n\n`;
-      }
-
-      const posButtons: any[][] = [];
-      paperPositions.slice(0, 6).forEach((pos) => {
-        posButtons.push([
-          { text: `📊 $${pos.tokenSymbol} Chart`, url: pos.dexUrl || `https://dexscreener.com/solana/${pos.tokenMint}` },
-          { text: `🔴 Exit $${pos.tokenSymbol}`, callback_data: `cmd_exit_single_${pos.tokenMint}` },
-        ]);
-      });
-      posButtons.push([
-        { text: '🚨 Exit All Model Positions', callback_data: 'cmd_exit_all' },
-        { text: '🔄 Refresh Positions', callback_data: 'cmd_positions' },
-      ]);
-      posButtons.push([
-        { text: '💼 $1,000 Portfolio', callback_data: 'cmd_paper_portfolio' },
-        { text: '🔐 Deposit Funds', callback_data: 'cmd_wallet' },
-      ]);
-      posButtons.push([
-        { text: '🚀 /start (Main Menu)', callback_data: 'cmd_start' },
-      ]);
-
-      await safeSendTelegramMessage(chatId, report.trim(), {
-        parse_mode: 'HTML',
-        disable_web_page_preview: true,
-        reply_markup: { inline_keyboard: posButtons },
-      });
-      return;
-    }
-
-    let report = `💼 <b>POSITIONS</b> (${active.length} active)\n\n`;
-
-    if (active.length === 0) {
-      report += `ℹ️ <i>No open positions.</i>\n\n`;
-    } else {
-      const maxToShow = 10;
-      active.slice(0, maxToShow).forEach((pos, idx) => {
-        const gainPct = (((pos.currentPriceUsd - pos.entryPriceUsd) / pos.entryPriceUsd) * 100).toFixed(1);
-        const isUp = Number(gainPct) >= 0;
-        const emoji = isUp ? '🟢' : '🔴';
-        const chartUrl = getDexScreenerUrl(pos as any);
-        const statusBadge = pos.status === 'PARTIAL_TP_2X' ? ' [🌙 MOONBAG]' : '';
-
-        report += `${emoji} <b>#${idx + 1}.</b> <a href="${chartUrl}"><b>$${escapeHtml(pos.tokenSymbol)}</b></a>${statusBadge} • <b>${isUp ? '+' : ''}${gainPct}%</b>\n`;
-        report += `   Entry: <code>${formatUnitPrice(pos.entryPriceUsd)}</code> ➔ Now: <code>${formatUnitPrice(pos.currentPriceUsd)}</code>\n`;
-        report += `   Peak: <code>${formatUnitPrice(pos.peakPriceUsd)}</code> | Realized: <code>+${pos.realizedSolProfit.toFixed(2)} SOL</code>\n\n`;
-      });
-      if (active.length > maxToShow) {
-        report += `<i>... and ${active.length - maxToShow} more active positions</i>\n\n`;
-      }
-    }
-
-    const closed = all.filter((p) => p.status === 'CLOSED').slice(-3);
-    if (closed.length > 0) {
-      report += `📜 <b>Recently Closed:</b>\n`;
-      closed.forEach((p) => {
-        const closedDexUrl = getDexScreenerUrl(p as any);
-        report += `• <a href="${closedDexUrl}"><b>$${escapeHtml(p.tokenSymbol)}</b></a>: ${p.exitReason || 'Closed'} (+${p.realizedSolProfit.toFixed(2)} SOL)\n`;
-      });
-      report += `\n`;
-    }
-
-    const posButtons: any[][] = [];
-    active.slice(0, 6).forEach((pos) => {
-      posButtons.push([
-        { text: `📊 $${pos.tokenSymbol} Chart`, url: getDexScreenerUrl(pos as any) },
-        { text: `🔴 Exit $${pos.tokenSymbol}`, callback_data: `cmd_exit_single_${pos.tokenMint}` },
-      ]);
-    });
-    posButtons.push([
-      { text: '🚨 Exit All Positions', callback_data: 'cmd_exit_all' },
-      { text: '🔄 Refresh Positions', callback_data: 'cmd_positions' },
-    ]);
-    posButtons.push([
-      { text: '🏆 Top Gainers', callback_data: 'cmd_top' },
-      { text: '🚀 /start (Main Menu)', callback_data: 'cmd_start' },
-    ]);
-
-    await safeSendTelegramMessage(chatId, report.trim(), {
-      parse_mode: 'HTML',
-      disable_web_page_preview: true,
-      reply_markup: { inline_keyboard: posButtons },
-    });
-  } catch (err: any) {
-    console.warn('handlePositionsCommand error:', err.message);
-  }
-}
-
-async function handleSnipeStatus(chatId: number | string, userId: string, messageIdToEdit?: number): Promise<void> {
-  const pref = await getUserPreferences(userId);
-  const statusEmoji = pref.autoSnipeEnabled ? '🟢 ACTIVE' : '🔴 DISABLED';
-  const walletAddr = pref.solanaWallet || env.USER_SOLANA_WALLET || 'Not Connected';
-  const walletTrunc = walletAddr.length > 10 ? `${walletAddr.slice(0, 4)}...${walletAddr.slice(-4)}` : walletAddr;
-  const currentTradeSize = pref.fixedTradeSizeUsd || 10.0;
-
-  const message = `
-🎯 <b>AI AUTO-SNIPER DASHBOARD</b>
-
-Status: <b>${statusEmoji}</b>
-Volume Allocation: <b>$${currentTradeSize.toFixed(2)} USD</b> (Discrete: $10, $15, $20, $30, $40, $45, $50)
-Slippage: <code>${pref.maxSlippagePercent}%</code> • Priority Gas: <code>${((pref.priorityFeeLamports || 100000) / 1e9).toFixed(5)} SOL</code>
-Strategy: <b>2X De-Risk (Sell 50%) ➔ Infinite Trend Runner</b>
-Wallet: <code>${walletTrunc}</code>
-
-🛡️ <b>FEE STRUCTURE & CAPITAL REQUIREMENTS:</b>
-• <b>1% Execution Fee:</b> Applied to every trade executed by the bot.
-• <b>15% Profit Fee:</b> Applied to profit on winning trades (including manual exits/exit all).
-• <b>0% Extra on Losses:</b> Only the initial 1% entry fee is incurred.
-• <b>Optimal Capital:</b> <b>$1,000.00 USD minimum deposit</b> recommended for optimal bot operation.
-  `.trim();
-
-  const keyboard = [
-    [
-      pref.autoSnipeEnabled
-        ? { text: '🔴 Turn Auto-Snipe OFF', callback_data: 'snipe_disable' }
-        : { text: '🟢 Turn Auto-Snipe ON', callback_data: 'snipe_enable' },
-    ],
-    [
-      { text: `💵 Set Trade Volume ($${currentTradeSize})`, callback_data: 'cmd_tradesize' },
-      { text: '💼 Sniper Wallet Dashboard', callback_data: 'cmd_wallet' },
-    ],
-    [
-      { text: '💸 Withdraw SOL', callback_data: 'wallet_withdraw' },
-      { text: '💼 My Positions', callback_data: 'cmd_positions' },
-    ],
-    [
-      { text: '🏆 Top Gainers', callback_data: 'cmd_top' },
-      { text: '🚀 /start (Main Menu)', callback_data: 'cmd_start' },
-    ],
-  ];
-
-  if (messageIdToEdit) {
-    try {
-      await bot.editMessageText(message, {
-        chat_id: chatId,
-        message_id: messageIdToEdit,
-        parse_mode: 'HTML',
-        disable_web_page_preview: true,
-        reply_markup: { inline_keyboard: keyboard },
-      });
-      return;
-    } catch {
-      // Fallback
-    }
-  }
-
-  await bot.sendMessage(chatId, message, {
-    parse_mode: 'HTML',
-    disable_web_page_preview: true,
-    reply_markup: { inline_keyboard: keyboard },
-  });
-}
-
-/**
- * Handles any user-submitted token (raw mint address or /buy /submit /paper command).
- * Analyzes the coin, evaluates SLM Quality Gate, tracks in earlyTokenStore for pump/dump milestones,
- * and INSTANTLY trades it using paper money regardless of whether SLM signal is GO or NO_GO!
+ * Handles any user-submitted token for analysis only.
+ * Evaluates risk signals and adds the token to market-price milestone monitoring; it does not execute a trade.
  */
 export async function handleUserSubmittedToken(chatId: number | string, query: string): Promise<void> {
   const waitMsg = await bot.sendMessage(
     chatId,
-    `⚡ <i>Analyzing <code>${escapeHtml(query)}</code> &amp; executing instant Buy...</i>`,
+    `🔍 <i>Analyzing <code>${escapeHtml(query)}</code> for monitoring and risk signals...</i>`,
     { parse_mode: 'HTML' }
   );
 
@@ -4244,7 +2488,6 @@ export async function handleUserSubmittedToken(chatId: number | string, query: s
       renderTokenAnalyticsCard,
       evaluateSlmQualityGate,
     } = await import('./aiIntelligence.js');
-    const { processPaperTradeBuy } = await import('./paperTrading.js');
     const { saveAlertedToken } = await import('./earlyTokenStore.js');
 
     const audit = await lookupTokenAnalytics(query);
@@ -4318,56 +2561,13 @@ export async function handleUserSubmittedToken(chatId: number | string, query: s
       console.warn('⚠️ Token store notice on submission:', storeErr.message);
     }
 
-    // 3. INSTANT PAPER TRADE BUY (trades instantly regardless of NO_GO)
-    let paperPos = null;
-    try {
-      paperPos = await processPaperTradeBuy(
-        {
-          tokenMint: audit.mint,
-          tokenSymbol: audit.symbol,
-          tokenName: audit.name,
-          priceUsd: priceUsd,
-          marketCap: marketCap,
-          liquidityUsd: liquidityUsd,
-          dexUrl: audit.dexUrl,
-          aiScore: audit.score,
-          slmVerdict,
-          forceBuy: true,
-        },
-        { forceBuy: true }
-      );
-    } catch (tradeErr: any) {
-      console.warn('⚠️ Error during instant paper trade buy:', tradeErr.message);
-    }
-
-    // 4. Construct rich Telegram confirmation response
+    // 3. Construct token audit confirmation response
     const signalBadge = slmVerdict.viabilitySignal === 'GO'
-      ? '🟢 <b>CONFIRMED (GO)</b>'
-      : '🔴 <b>NO_GO (Audited & Logged)</b>';
-
-    let paperSection = '';
-    if (paperPos) {
-      paperSection = `
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-💼 <b>[INSTANT BUY EXECUTED]</b> ✅
-• 💵 <b>Capital Invested:</b> <code>$${paperPos.investedUsd.toFixed(2)} USD</code> (<code>${paperPos.investedSol.toFixed(4)} SOL</code>)
-• 💰 <b>Entry Price:</b> <code>$${paperPos.entryPriceUsd.toFixed(6)}</code>
-• 🪙 <b>Position Tokens:</b> <code>${formatTokenQuantity(paperPos.tokensAcquired)}</code>
-• 🛡️ <b>SLM Gate Verdict:</b> ${signalBadge}
-• 🎯 <b>Take-Profit Target:</b> <code>+100% (2X Moonbag)</code>
-• 🛑 <b>Trailing Stop-Loss:</b> <code>-40% from peak</code>
-• 📊 <b>Status:</b> 🟢 Active Tracking (${paperPos.strategyProfile})
-`;
-    } else {
-      paperSection = `
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-💼 <b>[POSITION ACTIVE]</b>
-• Token is already open and tracked in your portfolio!
-`;
-    }
+      ? '🟢 <b>RISK SIGNAL: GO</b>'
+      : '🔴 <b>RISK SIGNAL: NO_GO</b>';
 
     const auditCard = renderTokenAnalyticsCard(audit);
-    const fullMessage = `${paperSection}\n${auditCard}`.trim();
+    const fullMessage = `${signalBadge}\n\n${auditCard}`.trim();
 
     await bot.editMessageText(fullMessage, {
       chat_id: chatId,
@@ -4381,13 +2581,9 @@ export async function handleUserSubmittedToken(chatId: number | string, query: s
             { text: '🔍 Solscan', url: `https://solscan.io/token/${audit.mint}` },
           ],
           [
-            { text: '💼 View Portfolio', callback_data: 'cmd_paper_portfolio' },
             { text: '🏆 Top Gainers', callback_data: 'cmd_top' },
           ],
-          [
-            { text: '⚡ Snipe 0.1 SOL', callback_data: `snipe_quick_0.1_${audit.mint}` },
-            { text: '⚡ Snipe 0.5 SOL', callback_data: `snipe_quick_0.5_${audit.mint}` },
-          ],
+
         ],
       },
     });
@@ -4395,205 +2591,4 @@ export async function handleUserSubmittedToken(chatId: number | string, query: s
     await bot.sendMessage(chatId, `⚠️ <i>Submission error: ${err.message}</i>`, { parse_mode: 'HTML' });
   }
 }
-
-/**
- * Handles /paper and /portfolio command displaying live $1,000 bankroll or personalized deposited funds
- */
-export async function handlePaperPortfolioCommand(
-  chatId: number | string,
-  userId?: string,
-  forceBenchmark: boolean = false
-): Promise<void> {
-  const effectiveUserId = userId || String(chatId);
-  const isPublicGroup = String(chatId) === String(env.TELEGRAM_GROUP_CHAT_ID);
-  const botUser = env.TELEGRAM_BOT_USERNAME || 'MySolanaSBot';
-
-  try {
-    const { getPaperPortfolioSummary, PAPER_RESERVE_FLOOR_USD, fetchLiveSolPrice } = await import('./paperTrading.js');
-    const solPrice = await fetchLiveSolPrice();
-
-    // 1. Check if user is in private chat and has deposited real funds
-    if (!isPublicGroup && !forceBenchmark) {
-      const pref = await getUserPreferences(effectiveUserId);
-      const walletAddr = pref.solanaWallet;
-      let solBal = 0;
-      if (walletAddr) {
-        solBal = await fetchUserSolBalance(walletAddr);
-      }
-      const isFunded = Boolean(walletAddr && solBal >= 0.01);
-
-      // --- FUNDED USER LIVE PORTFOLIO ---
-      if (isFunded) {
-        const depositedUsd = Number((solBal * solPrice).toFixed(2));
-        const userPositions = getUserActivePositions(effectiveUserId);
-
-        let openPositionsValueUsd = 0;
-        let unrealizedPnlUsd = 0;
-        for (const pos of userPositions) {
-          const val = pos.remainingTokens * (pos.currentPriceUsd || pos.entryPriceUsd);
-          openPositionsValueUsd += val;
-          unrealizedPnlUsd += val - pos.solInvested * solPrice;
-        }
-        const netEquityUsd = depositedUsd + openPositionsValueUsd;
-        const unrealizedSign = unrealizedPnlUsd >= 0 ? '+' : '';
-
-        const autoSnipeStatus = pref.autoSnipeEnabled
-          ? '🟢 <b>ACTIVE</b> (Using deposited funds for $10 radar entries)'
-          : '⏸️ <b>DISABLED</b> (No funds allocated • 100% idle until manual trade)';
-
-        let msg = `💼 <b>YOUR LIVE DEPOSITED PORTFOLIO</b> 🟢\n\n`;
-        msg += `💰 <b>Deposited Balance:</b> <code>${solBal.toFixed(4)} SOL</code> (<b>$${depositedUsd.toFixed(2)} USD</b>)\n`;
-        msg += `🏦 <b>Total Account Equity:</b> <b>$${netEquityUsd.toFixed(2)} USD</b>\n`;
-        msg += `⚡ <b>Auto-Snipe:</b> ${autoSnipeStatus}\n`;
-        msg += `💵 <b>Entry Allocation:</b> <b>$10.00 USD</b> per trade (+ network gas)\n`;
-        msg += `🛡️ <b>Strategy:</b> 2X De-Risk (Sell 50%) ➔ Infinite Trend Runner\n`;
-        if (userPositions.length > 0) {
-          msg += `📈 <b>Unrealized PnL:</b> <b>${unrealizedSign}$${unrealizedPnlUsd.toFixed(2)} USD</b>\n`;
-        }
-        msg += `\n📊 <b>Your Active Positions (${userPositions.length}):</b>\n`;
-
-        if (userPositions.length === 0) {
-          msg += pref.autoSnipeEnabled
-            ? `<i>Waiting for next radar breakout entry...</i>\n`
-            : `<i>No active trades. Enable auto-snipe or tap [⚡ Snipe] on any alert to trade.</i>\n`;
-        } else {
-          for (const pos of userPositions.slice(0, 15)) {
-            const mult = (pos.currentPriceUsd / Math.max(0.00000001, pos.entryPriceUsd)).toFixed(2);
-            const gainPct = (((pos.currentPriceUsd - pos.entryPriceUsd) / pos.entryPriceUsd) * 100).toFixed(1);
-            const sign = Number(gainPct) >= 0 ? '+' : '';
-            msg += `• <b>$${escapeHtml(pos.tokenSymbol)}</b>: <b>${sign}${gainPct}%</b> (<code>${mult}X</code>) • ${pos.status}\n`;
-          }
-        }
-
-        const inlineKeyboard = [
-          [
-            pref.autoSnipeEnabled
-              ? { text: '⏸️ Turn Auto-Snipe OFF (Pause Trading)', callback_data: 'snipe_disable' }
-              : { text: '🟢 Turn Auto-Snipe ON (Use Funds for Gems)', callback_data: 'snipe_enable' },
-          ],
-          [
-            { text: '🚨 Exit All My Trades', callback_data: 'cmd_exit_all' },
-            { text: '💸 Withdraw SOL', callback_data: 'wallet_withdraw' },
-          ],
-          [
-            { text: '🔄 Refresh Balance', callback_data: 'cmd_paper_portfolio' },
-            { text: '💼 View $1,000 Alpha Benchmark', callback_data: 'cmd_view_alpha_benchmark' },
-          ],
-        ];
-
-        await safeSendTelegramMessage(chatId, msg.trim(), {
-          parse_mode: 'HTML',
-          disable_web_page_preview: true,
-          reply_markup: { inline_keyboard: inlineKeyboard },
-        });
-        return;
-      }
-    }
-
-    // --- UNFUNDED USER OR PUBLIC BENCHMARK: UTILIZE $1,000 ALPHA PORTFOLIO ---
-    const summary = await getPaperPortfolioSummary();
-    const w = summary.wallet;
-
-    const pnlSign = summary.totalPnlUsd >= 0 ? '+' : '';
-    const pnlEmoji = summary.totalPnlUsd >= 0 ? '💸' : '🩸';
-
-    const isReserveLocked = w.liquidCashUsd <= PAPER_RESERVE_FLOOR_USD && summary.activePositions.length > 0;
-    const reserveStatusLine = isReserveLocked
-      ? `⏸️ <b>Reserve Floor:</b> <b>$${PAPER_RESERVE_FLOOR_USD.toFixed(0)} Lock Active</b> (Entries paused • Waiting for profit from ${summary.activePositions.length} active trade(s))\n`
-      : '';
-
-    let msg = `💼 <b>ALPHA MODEL PORTFOLIO ($1,000 BASELINE)</b> ${pnlEmoji}\n\n`;
-    if (!isPublicGroup && !forceBenchmark) {
-      msg += `ℹ️ <i>Wallet not funded. You are currently utilizing the $1,000 Alpha Model Portfolio. Deposit SOL into your dedicated wallet to activate live fund trading.</i>\n\n`;
-    }
-    msg += `🏦 <b>Model Equity:</b> <b>$${summary.netWorthUsd.toFixed(2)}</b> (${pnlSign}${summary.totalPnlPercent.toFixed(1)}%)\n`;
-    msg += `💵 <b>Model Cash:</b> <code>$${w.liquidCashUsd.toFixed(2)}</code> | <b>In Trades:</b> <code>$${w.totalInvestedUsd.toFixed(2)}</code>\n`;
-    msg += `🎯 <b>Win Rate:</b> <b>${w.winRatePercent.toFixed(1)}%</b> (${w.winningTrades}W / ${w.losingTrades}L)\n`;
-    if (reserveStatusLine) msg += reserveStatusLine;
-    msg += `\n📊 <b>Active Positions (${summary.activePositions.length}):</b>\n`;
-
-    if (summary.activePositions.length === 0) {
-      msg += `<i>No active open positions.</i>\n`;
-    } else {
-      // Sort: Moonbags first, then highest percentage gain
-      const sortedPositions = [...summary.activePositions].sort((a, b) => {
-        const isMoonA = a.status === 'PARTIAL_TP_2X' ? 1 : 0;
-        const isMoonB = b.status === 'PARTIAL_TP_2X' ? 1 : 0;
-        if (isMoonA !== isMoonB) return isMoonB - isMoonA;
-        const gainA = (a.currentPriceUsd - a.entryPriceUsd) / Math.max(0.00000001, a.entryPriceUsd);
-        const gainB = (b.currentPriceUsd - b.entryPriceUsd) / Math.max(0.00000001, b.entryPriceUsd);
-        return gainB - gainA;
-      });
-
-      const maxPositionsToShow = 15;
-      let displayedCount = 0;
-
-      for (const pos of sortedPositions) {
-        if (displayedCount >= maxPositionsToShow) break;
-        const gainPct = ((pos.currentPriceUsd - pos.entryPriceUsd) / Math.max(0.00000001, pos.entryPriceUsd)) * 100;
-        const sign = gainPct >= 0 ? '+' : '';
-        const badge = pos.status === 'PARTIAL_TP_2X' ? '🌙 MOONBAG' : '🟢 OPEN';
-        const mult = (pos.currentPriceUsd / Math.max(0.00000001, pos.entryPriceUsd)).toFixed(2);
-        const chartUrl = pos.dexUrl || `https://dexscreener.com/solana/${pos.tokenMint}`;
-        
-        const line = `• <a href="${chartUrl}"><b>$${escapeHtml(pos.tokenSymbol)}</b></a> [${badge}]: <b>${sign}${gainPct.toFixed(1)}%</b> (<code>${mult}X</code>)\n`;
-
-        if ((msg + line).length > 3400) {
-          break;
-        }
-        msg += line;
-        displayedCount++;
-      }
-
-      if (sortedPositions.length > displayedCount) {
-        msg += `\n<i>... and ${sortedPositions.length - displayedCount} more</i>\n`;
-      }
-    }
-
-    const inlineKeyboard = [
-      [
-        { text: '🔐 Deposit Funds / Connect Wallet', callback_data: 'cmd_wallet' },
-        { text: '🔄 Refresh Portfolio', callback_data: 'cmd_paper_portfolio' },
-      ],
-      [
-        { text: '🚨 Exit All Trades (Sell All)', callback_data: 'cmd_exit_all' },
-        { text: '🏆 Top Gainers', callback_data: 'cmd_top' },
-      ],
-      [
-        { text: '🚀 /start (Main Menu)', callback_data: 'cmd_start' },
-      ],
-    ];
-
-    await safeSendTelegramMessage(chatId, msg.trim(), {
-      parse_mode: 'HTML',
-      disable_web_page_preview: true,
-      reply_markup: { inline_keyboard: inlineKeyboard },
-    });
-  } catch (err: any) {
-    await bot.sendMessage(chatId, `⚠️ Could not fetch trading portfolio: ${err.message}`);
-  }
-}
-
-/**
- * Resets the trading wallet to a fresh $1,000.00 USD balance
- */
-export async function handlePaperResetCommand(chatId: number | string): Promise<void> {
-  try {
-    const { resetPaperTradingWallet } = await import('./paperTrading.js');
-    const wallet = await resetPaperTradingWallet();
-    await bot.sendMessage(
-      chatId,
-      `🔄 <b>[PORTFOLIO RESET TO $1,000]</b> 💸\n\n` +
-        `💰 <b>Liquid Cash:</b> <code>$${wallet.liquidCashUsd.toFixed(2)} USD</code> (<code>${wallet.liquidCashSol.toFixed(4)} SOL</code>)\n` +
-        `🏦 <b>Initial Balance:</b> <code>$1,000.00 USD</code>\n` +
-        `📊 <b>Active Trades:</b> 0 (Clean Slate)\n` +
-        `🎯 <b>Stats & Streaks:</b> Freshly re-initialized\n\n` +
-        `<i>The engine is armed and ready to execute $10.00 base trades from radar breakout alerts.</i>`,
-      { parse_mode: 'HTML' }
-    );
-  } catch (err: any) {
-    await bot.sendMessage(chatId, `⚠️ Error resetting portfolio: ${err.message}`);
-  }
-}
-
 

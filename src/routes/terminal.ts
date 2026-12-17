@@ -286,12 +286,11 @@ export async function terminalRoutes(fastify: FastifyInstance): Promise<void> {
   /**
    * Weekly Cumulative Performance & PnL API
    */
-  fastify.get('/api/stats/weekly', async (request: FastifyRequest<{ Querystring: { offset?: string; tradeSol?: string } }>, reply: FastifyReply) => {
+  fastify.get('/api/stats/weekly', async (request: FastifyRequest<{ Querystring: { offset?: string } }>, reply: FastifyReply) => {
     try {
       const offset = parseInt(request.query?.offset || '0', 10) || 0;
-      const tradeSol = parseFloat(request.query?.tradeSol || '0.1') || 0.1;
       const { calculateWeeklyStats } = await import('../services/weeklyReport.js');
-      const stats = await calculateWeeklyStats(offset, tradeSol);
+      const stats = await calculateWeeklyStats(offset);
       if (!stats || stats.totalSignals === 0) {
         return reply.send({ message: 'No report found', totalSignals: 0, stats: null });
       }
@@ -340,11 +339,7 @@ export async function terminalRoutes(fastify: FastifyInstance): Promise<void> {
    * Live execution is intentionally disabled in this monitoring-only build.
    */
   fastify.post('/api/trade/snipe', async (_request: FastifyRequest, reply: FastifyReply) => {
-    return reply.code(410).send({ success: false, enabled: false, error: 'Live trading is disabled. This service is for read-only monitoring and paper simulation.' });
-  });
-
-  fastify.get('/api/positions', async (_request: FastifyRequest, reply: FastifyReply) => {
-    return reply.send({ enabled: false, message: 'Live positions are unavailable because live trading is disabled.', active: [], all: [] });
+    return reply.code(410).send({ success: false, enabled: false, error: 'Live trading is disabled. This service is for read-only monitoring and analysis.' });
   });
 
   /**
@@ -364,34 +359,7 @@ export async function terminalRoutes(fastify: FastifyInstance): Promise<void> {
   });
 
   /**
-   * Paper Trading Portfolio & Telemetry API ($1,000 Real-Market Fidelity)
-   */
-  fastify.get('/api/paper/portfolio', async (_request: FastifyRequest, reply: FastifyReply) => {
-    try {
-      const { getPaperPortfolioSummary } = await import('../services/paperTrading.js');
-      const summary = await getPaperPortfolioSummary();
-      return reply.send(summary);
-    } catch (err: any) {
-      return reply.code(500).send({ success: false, error: err.message });
-    }
-  });
-
-  /**
-   * Reset Trading Wallet - Resets to fresh $1,000.00 USD starting balance
-   */
-  fastify.post('/api/paper/reset', async (_request: FastifyRequest, reply: FastifyReply) => {
-    return reply.code(403).send({ success: false, error: 'Paper portfolio write endpoints are disabled until authenticated user-level access control is implemented.' });
-  });
-
-  /**
-   * Fund / Top-up Trading Wallet with custom or default amount
-   */
-  fastify.post('/api/paper/fund', async (request: FastifyRequest<{ Body: { amountUsd?: number } }>, reply: FastifyReply) => {
-    return reply.code(403).send({ success: false, error: 'Paper portfolio write endpoints are disabled until authenticated user-level access control is implemented.' });
-  });
-
-  /**
-   * Live exits are disabled; paper exits remain available separately.
+   * Live exits are disabled; no simulated portfolio or trade engine is exposed.
    */
   fastify.post('/api/trade/exit-all', async (_request: FastifyRequest, reply: FastifyReply) => {
     return reply.code(410).send({ success: false, enabled: false, error: 'Live trading and live position exits are disabled.' });
@@ -401,19 +369,6 @@ export async function terminalRoutes(fastify: FastifyInstance): Promise<void> {
     return reply.code(410).send({ success: false, enabled: false, error: 'Live trading and live position exits are disabled.' });
   });
 
-  /**
-   * Paper exits are blocked until authenticated user-level access control exists.
-   */
-  fastify.post('/api/paper/exit-all', async (_request: FastifyRequest, reply: FastifyReply) => {
-    return reply.code(403).send({ success: false, error: 'Paper portfolio write endpoints are disabled until authenticated user-level access control is implemented.' });
-  });
-
-  /**
-   * Exit Specific Paper Position API
-   */
-  fastify.post('/api/paper/exit/:mint', async (request: FastifyRequest<{ Params: { mint: string } }>, reply: FastifyReply) => {
-    return reply.code(403).send({ success: false, error: 'Paper portfolio write endpoints are disabled until authenticated user-level access control is implemented.' });
-  });
 
 }
 

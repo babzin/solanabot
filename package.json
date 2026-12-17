@@ -1,7 +1,7 @@
 {
-  "name": "solana-copy-trading-bot",
+  "name": "solanabot",
   "version": "1.0.0",
-  "description": "Autonomous Solana Smart-Money Intelligence & Copy-Trade Alert Bot",
+  "description": "Solana token discovery, monitoring, risk analysis and Telegram alerts",
   "main": "dist/index.js",
   "type": "module",
   "scripts": {
@@ -16,8 +16,9 @@
   },
   "keywords": [
     "solana",
-    "copy-trading",
-    "smart-money",
+    "token-monitoring",
+    "market-data",
+    "risk-analysis",
     "helius",
     "telegram-bot",
     "pumpfun",

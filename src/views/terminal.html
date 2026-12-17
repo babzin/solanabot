@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Soul Terminal — Solana Early Trending & Autonomous Sniping Terminal</title>
-  <meta name="description" content="State-of-the-art Solana memecoin intelligence, early trending radar, on-chain bundle forensics, and 1-click execution terminal.">
+  <title>Soul Terminal — Solana Token Monitoring Terminal</title>
+  <meta name="description" content="Solana token discovery, market monitoring, on-chain risk analysis and alerting. Trading execution is disabled.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -592,116 +592,6 @@
       box-shadow: 0 0 8px var(--cyan-glow);
     }
 
-    /* 1-Click Fast Sniping Widget */
-    .sniper-widget {
-      background: linear-gradient(180deg, rgba(20, 30, 50, 0.4), rgba(10, 15, 26, 0.6));
-      border: 1px solid rgba(0, 240, 255, 0.2);
-      border-radius: 12px;
-      padding: 16px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-    }
-
-    .sniper-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-
-    .sniper-title {
-      font-size: 13px;
-      font-weight: 700;
-      color: var(--cyan);
-      letter-spacing: 0.5px;
-      text-transform: uppercase;
-    }
-
-    .presets-row {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 6px;
-    }
-
-    .btn-preset {
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid var(--border-color);
-      color: var(--text-main);
-      padding: 8px;
-      border-radius: 6px;
-      font-family: 'JetBrains Mono', monospace;
-      font-weight: 700;
-      font-size: 12px;
-      cursor: pointer;
-      transition: all 0.2s;
-    }
-
-    .btn-preset:hover, .btn-preset.active {
-      background: rgba(0, 240, 255, 0.15);
-      border-color: var(--cyan);
-      color: var(--cyan);
-    }
-
-    .sniper-input-row {
-      display: flex;
-      gap: 8px;
-    }
-
-    .sniper-input {
-      flex: 1;
-      background: rgba(0, 0, 0, 0.4);
-      border: 1px solid var(--border-color);
-      border-radius: 6px;
-      padding: 8px 12px;
-      color: #fff;
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 13px;
-    }
-
-    .sniper-input:focus {
-      outline: none;
-      border-color: var(--cyan);
-    }
-
-    .snipe-strategy-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      font-size: 11px;
-      color: var(--text-muted);
-    }
-
-    .tp-badge {
-      color: var(--green);
-      font-weight: 600;
-    }
-
-    .btn-execute-snipe {
-      background: linear-gradient(135deg, #00f0ff, #0099ff);
-      color: #050b14;
-      font-weight: 800;
-      font-size: 15px;
-      padding: 12px;
-      border: none;
-      border-radius: 8px;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      transition: all 0.2s;
-      box-shadow: 0 0 16px rgba(0, 240, 255, 0.3);
-    }
-
-    .btn-execute-snipe:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 0 24px rgba(0, 240, 255, 0.5);
-    }
-
-    .btn-execute-snipe:active {
-      transform: translateY(0);
-    }
-
     /* Modal / Toast Notifications */
     .toast-container {
       position: fixed;
@@ -751,13 +641,12 @@
       <span class="brand-logo">👻</span>
       <div>
         <div class="brand-title">SOUL TERMINAL</div>
-        <div class="brand-sub">EARLY TRENDING &amp; EXECUTION ENGINE</div>
+        <div class="brand-sub">TOKEN MONITORING &amp; RISK ANALYSIS</div>
       </div>
     </a>
 
     <div class="header-stats">
-      <div class="stat-pill online">SOLANA MAINNET</div>
-      <div class="stat-pill" id="paper-pill" style="border-color: rgba(0, 255, 136, 0.4); color: var(--green); font-weight: 700;">💼 PORTFOLIO: $1,000.00</div>
+      <div class="stat-pill online">SOLANA MONITORING</div>
       <div class="stat-pill">⚡ 2,480 TPS</div>
       <div class="stat-pill" id="sol-price-pill">SOL: $145.00</div>
       <div class="stat-pill" id="daily-quota-pill">💎 28/45 GEMS TODAY</div>
@@ -853,10 +742,10 @@
       </div>
     </section>
 
-    <!-- RIGHT PANEL: Forensics, Bundles, Snipers & 1-Click Sniping -->
+    <!-- RIGHT PANEL: Token Forensics and Risk Analysis -->
     <section class="panel right-panel">
       <div class="panel-header">
-        <span class="panel-title">🛡️ On-Chain Forensics &amp; Snipe</span>
+        <span class="panel-title">🛡️ On-Chain Forensics &amp; Token Analysis</span>
         <span class="age-badge" style="color:var(--green); background:rgba(0,255,136,0.1);">AUDIT: SAFE</span>
       </div>
       <div class="panel-body">
@@ -927,90 +816,11 @@
             </div>
           </div>
 
-          <!-- 1-Click Fast Sniping Engine -->
-          <div class="sniper-widget">
-            <div class="sniper-header">
-              <span class="sniper-title">⚡ 1-Click Fast Snipe</span>
-              <span style="font-size:11px; color:var(--green); font-family:'JetBrains Mono';">LIVE READY</span>
-            </div>
-
-            <div class="presets-row">
-              <button class="btn-preset active" data-amount="0.1">0.1 SOL</button>
-              <button class="btn-preset" data-amount="0.25">0.25 SOL</button>
-              <button class="btn-preset" data-amount="0.5">0.5 SOL</button>
-              <button class="btn-preset" data-amount="1.0">1.0 SOL</button>
-            </div>
-
-            <div class="sniper-input-row">
-              <input type="number" step="0.05" id="snipe-sol-input" class="sniper-input" value="0.1" placeholder="SOL Amount">
-              <input type="number" id="slippage-input" class="sniper-input" style="max-width:80px;" value="15" placeholder="Slip %">
-            </div>
-
-            <div class="snipe-strategy-row">
-              <span>🎯 Auto Take-Profit: <b class="tp-badge">+100% (2X Free Moonbag)</b></span>
-              <span>🛡️ Trailing SL: <b>-40%</b></span>
-            </div>
-
-            <button class="btn-execute-snipe" id="btn-snipe-now">
-              <span>🚀 INSTANT SNIPE TOKEN</span>
-            </button>
-          </div>
-
-          <!-- $1,000 REAL-MARKET AUTONOMOUS PORTFOLIO WIDGET -->
-          <div class="audit-card" style="border-color: rgba(0, 240, 255, 0.25); background: rgba(0, 240, 255, 0.02); margin-top: 12px;">
-            <div class="audit-title" style="display: flex; justify-content: space-between; align-items: center;">
-              <span style="color: var(--cyan);">💼 $1,000 Alpha Portfolio (Max $10/Trade)</span>
-              <div style="display: flex; gap: 6px;">
-                <button id="btn-paper-reset" onclick="resetPaperWalletUI()" style="background: rgba(0, 240, 255, 0.15); border: 1px solid rgba(0, 240, 255, 0.4); color: var(--cyan); border-radius: 4px; padding: 2px 8px; font-size: 10px; font-weight: 700; cursor: pointer; font-family: 'JetBrains Mono'; transition: all 0.2s ease;">🔄 Reset $1,000</button>
-                <button id="btn-paper-exit-all" onclick="exitAllTradesUI()" style="background: rgba(255, 59, 48, 0.2); border: 1px solid rgba(255, 59, 48, 0.6); color: #ff6b6b; border-radius: 4px; padding: 2px 8px; font-size: 10px; font-weight: 700; cursor: pointer; font-family: 'JetBrains Mono'; transition: all 0.2s ease;">🚨 Exit All</button>
-              </div>
-            </div>
-
-            <!-- Circuit Breaker Alert Banner -->
-            <div id="paper-circuit-breaker-banner" style="display: none; background: rgba(255, 59, 48, 0.15); border: 1px solid rgba(255, 59, 48, 0.4); border-radius: 6px; padding: 6px 8px; font-size: 10px; color: #ff6b6b; font-weight: 700; margin-bottom: 8px; text-align: center;">
-              🚨 CIRCUIT BREAKER ACTIVE: 3 consecutive losses. Entries paused for cooling-off.
-            </div>
-            
-            <div class="audit-grid" style="margin-bottom: 8px;">
-              <div class="audit-row">
-                <span>Net Equity:</span>
-                <b id="paper-net-worth" style="color: var(--green); font-size: 12px;">$1,000.00</b>
-              </div>
-              <div class="audit-row">
-                <span>Total PnL:</span>
-                <b id="paper-pnl" style="color: var(--text-dim); font-size: 12px;">+$0.00 (+0.0%)</b>
-              </div>
-              <div class="audit-row">
-                <span>Liquid Cash:</span>
-                <b id="paper-liquid">$1,000.00</b>
-              </div>
-              <div class="audit-row">
-                <span>In Positions:</span>
-                <b id="paper-invested">$0.00</b>
-              </div>
-              <div class="audit-row">
-                <span>Total Gas Paid:</span>
-                <b id="paper-fees" style="color: #ff9f43;">-$0.00</b>
-              </div>
-              <div class="audit-row">
-                <span>Win Rate:</span>
-                <b id="paper-winrate">0.0% (0/0)</b>
-              </div>
-              <div class="audit-row" id="paper-refill-row" style="display: none;">
-                <span>Auto-Refills:</span>
-                <b id="paper-refills" style="color: var(--cyan);">0 times (+$0.00)</b>
-              </div>
-            </div>
-
-            <div style="font-size: 10px; color: var(--text-muted); margin-bottom: 4px; display: flex; justify-content: space-between;">
-              <span>Active Trades (<span id="paper-active-count">0</span>/<span id="paper-max-slots">200</span> slots • Max $1.00/trade):</span>
-              <span style="color: var(--cyan);">💎 Moon or Dust: Multi-Tier TP (2X, 5X, 10X)</span>
-            </div>
-
-            <div id="paper-positions-list" style="display: flex; flex-direction: column; gap: 4px; max-height: 120px; overflow-y: auto;">
-              <div style="font-size: 11px; color: var(--text-dim); text-align: center; padding: 6px;">
-                No open positions. Scanner auto-allocates 1.0%-3.0% based on AI conviction.
-              </div>
+          <div class="audit-card" style="margin-top: 12px;">
+            <div class="audit-title">Execution Disabled</div>
+            <div style="font-size: 11px; color: var(--text-muted); line-height: 1.6;">
+              SolanaBot currently provides token monitoring, risk analysis and alerts only.
+              Paper trading and simulated portfolios have been removed. Live trade execution is disabled.
             </div>
           </div>
 
@@ -1025,7 +835,6 @@
 
   <script>
     let activeToken = null;
-    let selectedSolAmount = 0.1;
 
     // Toast notifications
     function showToast(msg) {
@@ -1305,221 +1114,11 @@
       });
     }
 
-    // UI Event Listeners
-    document.querySelectorAll('.btn-preset').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('.btn-preset').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        selectedSolAmount = parseFloat(btn.dataset.amount);
-        document.getElementById('snipe-sol-input').value = selectedSolAmount;
-      });
-    });
-
     document.getElementById('btn-copy-mint').addEventListener('click', () => {
       if (!activeToken) return;
       navigator.clipboard.writeText(activeToken.tokenMint);
       showToast('📋 Copied Mint Address to clipboard!');
     });
-
-    document.getElementById('btn-snipe-now').addEventListener('click', async () => {
-      if (!activeToken) {
-        showToast('⚠️ Please select a token from the radar first!');
-        return;
-      }
-      const sol = parseFloat(document.getElementById('snipe-sol-input').value) || selectedSolAmount;
-      const slippage = parseFloat(document.getElementById('slippage-input').value) || 15;
-
-      showToast(`⚡ Submitting snipe order for ${sol} SOL on $${activeToken.tokenSymbol}...`);
-
-      try {
-        const res = await fetch('/api/trade/snipe', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            tokenMint: activeToken.tokenMint,
-            tokenSymbol: activeToken.tokenSymbol,
-            solAmount: sol,
-            slippagePercent: slippage,
-          }),
-        });
-
-        const result = await res.json();
-        if (result.success) {
-          showToast(`✅ <b>SNIPED:</b> Acquired ${result.tokenAmount ? Math.round(result.tokenAmount).toLocaleString() : ''} $${activeToken.tokenSymbol}! TP armed at +100% (2X)`);
-        } else {
-          showToast(`❌ Snipe notice: ${result.error || 'Check wallet balance'}`);
-        }
-      } catch (err) {
-        showToast(`❌ Snipe request error: ${err.message}`);
-      }
-    });
-
-    // --- $100 PAPER TRADING ENGINE CLIENT ---
-    async function loadPaperPortfolio() {
-      try {
-        const res = await fetch('/api/paper/portfolio');
-        if (!res.ok) return;
-        const data = await res.json();
-        const w = data.wallet;
-
-        // Header pill
-        const paperPill = document.getElementById('paper-pill');
-        if (paperPill) {
-          const sign = data.totalPnlUsd >= 0 ? '+' : '';
-          paperPill.innerText = `💼 PORTFOLIO: $${data.netWorthUsd.toFixed(2)} (${sign}$${data.totalPnlUsd.toFixed(2)})`;
-          paperPill.style.color = data.totalPnlUsd >= 0 ? 'var(--green)' : '#ff6b6b';
-        }
-
-        // Sol pill
-        const solPill = document.getElementById('sol-price-pill');
-        if (solPill && w.solPriceUsd) {
-          solPill.innerText = `SOL: $${w.solPriceUsd.toFixed(2)}`;
-        }
-
-        // Widget details
-        const netWorthEl = document.getElementById('paper-net-worth');
-        if (netWorthEl) netWorthEl.innerText = `$${data.netWorthUsd.toFixed(2)}`;
-
-        const pnlEl = document.getElementById('paper-pnl');
-        if (pnlEl) {
-          const sign = data.totalPnlUsd >= 0 ? '+' : '';
-          pnlEl.innerText = `${sign}$${data.totalPnlUsd.toFixed(2)} (${sign}${data.totalPnlPercent.toFixed(1)}%)`;
-          pnlEl.style.color = data.totalPnlUsd >= 0 ? 'var(--green)' : '#ff6b6b';
-        }
-
-        const liquidEl = document.getElementById('paper-liquid');
-        if (liquidEl) liquidEl.innerText = `$${w.liquidCashUsd.toFixed(2)}`;
-
-        const investedEl = document.getElementById('paper-invested');
-        if (investedEl) investedEl.innerText = `$${w.totalInvestedUsd.toFixed(2)}`;
-
-        const feesEl = document.getElementById('paper-fees');
-        if (feesEl) feesEl.innerText = `-$${w.totalFeesPaidUsd.toFixed(2)} (${w.totalFeesPaidSol.toFixed(3)} SOL)`;
-
-        const winrateEl = document.getElementById('paper-winrate');
-        if (winrateEl) winrateEl.innerText = `${w.winRatePercent.toFixed(1)}% (${w.winningTrades}W/${w.losingTrades}L)`;
-
-        const refillRow = document.getElementById('paper-refill-row');
-        const refillEl = document.getElementById('paper-refills');
-        if (refillRow && refillEl) {
-          const refills = data.autoRefillCount || w.autoRefillCount || 0;
-          const refilledAmount = data.totalRefilledUsd || w.totalRefilledUsd || 0;
-          if (refills > 0) {
-            refillRow.style.display = 'flex';
-            refillEl.innerText = `${refills} time${refills === 1 ? '' : 's'} (+$${refilledAmount.toFixed(2)})`;
-          } else {
-            refillRow.style.display = 'none';
-          }
-        }
-
-        const countEl = document.getElementById('paper-active-count');
-        if (countEl) countEl.innerText = data.activePositions.length;
-        const slotsEl = document.getElementById('paper-max-slots');
-        if (slotsEl && w.maxConcurrentPositions) slotsEl.innerText = w.maxConcurrentPositions;
-
-        // Circuit breaker banner
-        const cbBanner = document.getElementById('paper-circuit-breaker-banner');
-        if (cbBanner) {
-          if (w.circuitBreakerUntilMs && Date.now() < w.circuitBreakerUntilMs) {
-            const minsLeft = Math.ceil((w.circuitBreakerUntilMs - Date.now()) / 60000);
-            cbBanner.style.display = 'block';
-            cbBanner.innerHTML = `🚨 <b>CIRCUIT BREAKER ACTIVE:</b> Paused for ${minsLeft}m (${w.circuitBreakerReason || '3 consecutive losses'}). Capital preserved.`;
-          } else {
-            cbBanner.style.display = 'none';
-          }
-        }
-
-        // Active positions list
-        const listEl = document.getElementById('paper-positions-list');
-        if (listEl) {
-          if (data.activePositions.length === 0) {
-            listEl.innerHTML = `<div style="font-size: 11px; color: var(--text-dim); text-align: center; padding: 6px;">No open positions. Scanner auto-allocates $1.00/trade (+ network gas).</div>`;
-          } else {
-            listEl.innerHTML = data.activePositions.map(pos => {
-              const gainPct = ((pos.currentPriceUsd - pos.entryPriceUsd) / pos.entryPriceUsd) * 100;
-              const sign = gainPct >= 0 ? '+' : '';
-              const color = gainPct >= 0 ? 'var(--green)' : '#ff6b6b';
-              const badge = pos.status === 'PARTIAL_TP_2X' ? '🌙 MOONBAG' : '🟢 OPEN';
-              const profileShort = pos.strategyProfile === 'VIRAL_RUNNER' ? '🚀 RUNNER' : pos.strategyProfile === 'FAST_SCALP' ? '⚡ SCALP' : '⚖️ MOMENTUM';
-              const alloc = `$${pos.investedUsd.toFixed(2)}`;
-              return `
-                <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(0,0,0,0.3); padding:4px 6px; border-radius:4px; font-size:10px; font-family:'JetBrains Mono';">
-                  <span style="display:flex; align-items:center; gap:4px;">
-                    <b>$${pos.tokenSymbol}</b>
-                    <span style="font-size:8px; background:rgba(0,240,255,0.1); color:var(--cyan); padding:1px 3px; border-radius:3px;">${profileShort}</span>
-                    <span style="font-size:8px; color:var(--text-dim);">${alloc}</span>
-                    <span style="font-size:8px; color:var(--text-muted);">${badge}</span>
-                  </span>
-                  <span style="display:flex; align-items:center; gap:6px;">
-                    <span style="color:${color}; font-weight:700;">${sign}${gainPct.toFixed(1)}%</span>
-                    <span style="color:var(--text-dim); font-size:9px;">${pos.peakMultiplier}X</span>
-                    <button onclick="exitSingleTradeUI('${pos.tokenMint}', '${pos.tokenSymbol}')" style="background:rgba(255,59,48,0.2); border:1px solid rgba(255,59,48,0.5); color:#ff6b6b; border-radius:3px; padding:1px 6px; font-size:9px; cursor:pointer; font-weight:700;">Exit</button>
-                  </span>
-                </div>
-              `;
-            }).join('');
-          }
-        }
-      } catch (err) {}
-    }
-
-    async function resetPaperWalletUI() {
-      if (!confirm('Are you sure you want to reset the portfolio to a fresh $1,000.00 USD starting balance?')) return;
-      try {
-        const res = await fetch('/api/paper/reset', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: '{}',
-        });
-        const data = await res.json();
-        if (data.success) {
-          showToast('🔄 <b>PORTFOLIO RESET:</b> Restored balance to <b>$1,000.00 USD</b>!');
-          await loadPaperPortfolio();
-        } else {
-          showToast(`⚠️ Reset notice: ${data.error || 'Failed'}`);
-        }
-      } catch (err) {
-        showToast(`⚠️ Reset error: ${err.message}`);
-      }
-    }
-
-    async function exitAllTradesUI() {
-      if (!confirm('Are you sure you want to exit all active trades and return all money back to your account?')) return;
-      try {
-        const res = await fetch('/api/trade/exit-all', { method: 'POST' });
-        const data = await res.json();
-        if (data.success) {
-          const count = (data.paperExited?.count || 0) + (data.snipeExited?.count || 0);
-          const returned = data.paperExited?.totalReturnedUsd || 0;
-          showToast(`🚨 <b>EXIT ALL:</b> Liquidated ${count} trade(s)! Returned <b>+$${returned.toFixed(2)} USD</b> to account cash!`);
-          await loadPaperPortfolio();
-        } else {
-          showToast(`⚠️ Exit notice: ${data.error || 'Failed'}`);
-        }
-      } catch (err) {
-        showToast(`⚠️ Exit error: ${err.message}`);
-      }
-    }
-
-    async function exitSingleTradeUI(tokenMint, symbol) {
-      try {
-        const res = await fetch(`/api/trade/exit/${tokenMint}`, { method: 'POST' });
-        const data = await res.json();
-        if (data.success) {
-          const ret = data.paper?.netReturnUsd || data.snipe?.solAmount || 0;
-          showToast(`🚨 <b>TRADE EXITED:</b> Closed $${symbol}! Returned <b>+$${ret}</b> to account cash!`);
-          await loadPaperPortfolio();
-        } else {
-          showToast(`⚠️ Exit notice: ${data.error || 'Failed'}`);
-        }
-      } catch (err) {
-        showToast(`⚠️ Exit error: ${err.message}`);
-      }
-    }
-
-    // Refresh paper portfolio every 4 seconds
-    setInterval(loadPaperPortfolio, 4000);
-    loadPaperPortfolio();
 
     // Initialize
     loadTrending();
