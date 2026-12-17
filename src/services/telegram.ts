@@ -3685,7 +3685,7 @@ export async function handleUserSubmittedToken(chatId: number | string, query: s
       : '🔴 <b>RISK SIGNAL: NO_GO</b>';
 
     const auditCard = renderTokenAnalyticsCard(audit);
-    const fullMessage = `${paperSection}\n${auditCard}`.trim();
+    const fullMessage = `${signalBadge}\n\n${auditCard}`.trim();
 
     await bot.editMessageText(fullMessage, {
       chat_id: chatId,
