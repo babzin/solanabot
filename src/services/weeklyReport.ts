@@ -1,6 +1,6 @@
 import { prisma } from './db.js';
 import { env } from '../config/env.js';
-import { getTokensForPastDays, getActiveTrackedTokens } from './earlyTokenStore.js';
+import { getActiveTrackedTokens } from './earlyTokenStore.js';
 
 export interface DayHighlight {
   date: string;
