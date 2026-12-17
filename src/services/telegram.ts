@@ -1114,20 +1114,23 @@ export function initTelegramCommands(): void {
   onTextCmd(/^\/help(?:@\w+)?$|^❓ Help$/i, async (msg) => {
     await bot.sendMessage(
       msg.chat.id,
-      `📖 <b>SolanaBot Monitoring Guide</b>\\n\\n` +
-      `• /start — Main monitoring dashboard\\n` +
-      `• /scan — Refresh token discovery\\n` +
-      `• /daily — Today's token alerts\\n` +
-      `• /top — Top observed price gainers\\n` +
-      `• /flops — Observed token drawdowns\\n` +
-      `• /milestones — Active price trackers\\n` +
-      `• /weekly — Weekly token monitoring report\\n` +
-      `• /wallet — Wallet controls disabled\\n` +
-      `• /autosnipe, /tradesize, /withdraw — Disabled\\n\\n` +
-      `🛡️ <i>Monitoring and risk analysis only. No paper trades, simulated portfolio, or live transaction execution.</i>`,
+      '📖 <b>SolanaBot Monitoring Guide</b>\n\n' +
+      '• /start — Main monitoring dashboard\n' +
+      '• /scan — Refresh token discovery\n' +
+      '• /daily — Today’s token alerts\n' +
+      '• /top — Top observed price gainers\n' +
+      '• /flops — Observed token drawdowns\n' +
+      '• /weekly — Weekly token monitoring report\n' +
+      '• /milestones — Active price trackers\n' +
+      '• /learner — Loss-learning insights\n' +
+      '• /ask your question — AI research Q&A\n' +
+      '• /audit mint-or-symbol — Token risk review\n' +
+      '• /predict — Research predictions\n' +
+      '• /admin — Admin monitoring analytics\n\n' +
+      '🛡️ <i>Monitoring and risk analysis only. No paper trades, wallet operations or live transaction execution.</i>',
       { parse_mode: 'HTML', disable_web_page_preview: true }
     );
-  });
+  });;
 
   // /learner or /memory or "🧠 Loss Learner"
   onTextCmd(/\/(?:learner|memory|lossanalytics)|🧠 Loss Learner|Loss Learner/i, async (msg) => {
@@ -1488,7 +1491,7 @@ export function initTelegramCommands(): void {
           `• Multi-source token discovery and market-data monitoring\n` +
           `• Token metadata, on-chain risk checks and AI-assisted summaries\n` +
           `• Daily alerts, top observed gainers, drawdown reports and price milestones\n` +
-          `• Commands: <code>/scan</code>, <code>/daily</code>, <code>/top</code>, <code>/flops</code>, <code>/milestones</code>, <code>/weekly</code>, <code>/audit</code>\n` +
+          `• Commands: <code>/scan</code>, <code>/daily</code>, <code>/top</code>, <code>/flops</code>, <code>/weekly</code>, <code>/milestones</code>, <code>/learner</code>, <code>/ask</code>, <code>/audit</code>, <code>/predict</code>\n` +
           `• Trading, wallet generation, deposits and withdrawals are disabled\n` +
           `• No paper trades, simulated portfolio, or live transaction execution`,
           { parse_mode: 'HTML' }
