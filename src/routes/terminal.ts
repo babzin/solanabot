@@ -340,7 +340,7 @@ export async function terminalRoutes(fastify: FastifyInstance): Promise<void> {
    * Live execution is intentionally disabled in this monitoring-only build.
    */
   fastify.post('/api/trade/snipe', async (_request: FastifyRequest, reply: FastifyReply) => {
-    return reply.code(410).send({ success: false, enabled: false, error: 'Live trading is disabled. This service is for read-only monitoring and paper simulation.' });
+    return reply.code(410).send({ success: false, enabled: false, error: 'Live trading is disabled. This service is for read-only monitoring and analysis.' });
   });
 
   fastify.get('/api/positions', async (_request: FastifyRequest, reply: FastifyReply) => {
