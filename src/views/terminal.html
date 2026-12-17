@@ -688,7 +688,7 @@
           <div class="token-avatar" id="token-avatar">🪙</div>
           <div>
             <div style="display:flex; align-items:center; gap:8px;">
-              <a id="token-name-link" href="https://dexscreener.com" target="_blank" title="Open on DexScreener" style="text-decoration:none; color:inherit;">
+              <a id="token-name-link" title="Open on DexScreener" target="_blank" rel="noopener noreferrer" style="text-decoration:none; color:inherit;" aria-disabled="true" tabindex="-1">
                 <span class="token-header-name" id="token-name">Select a Gem</span>
               </a>
               <span class="age-badge" id="token-age">--</span>
@@ -701,10 +701,10 @@
         </div>
 
         <div class="token-socials" id="token-socials">
-          <a href="#" target="_blank" class="social-btn" id="link-chart">📊 DexScreener</a>
-          <a href="#" target="_blank" class="social-btn" id="link-x" style="display:none;">𝕏 Twitter</a>
-          <a href="#" target="_blank" class="social-btn" id="link-tg" style="display:none;">✈️ TG</a>
-          <a href="#" target="_blank" class="social-btn" id="link-web" style="display:none;">🌐 Web</a>
+          <a target="_blank" rel="noopener noreferrer" class="social-btn" id="link-chart" aria-disabled="true" tabindex="-1">📊 DexScreener</a>
+          <a target="_blank" rel="noopener noreferrer" class="social-btn" id="link-x" style="display:none;">𝕏 Twitter</a>
+          <a target="_blank" rel="noopener noreferrer" class="social-btn" id="link-tg" style="display:none;">✈️ TG</a>
+          <a target="_blank" rel="noopener noreferrer" class="social-btn" id="link-web" style="display:none;">🌐 Web</a>
         </div>
       </div>
 
@@ -836,103 +836,183 @@
   <script>
     let activeToken = null;
 
-    // Toast notifications
-    function showToast(msg) {
-      const c = document.getElementById('toasts');
-      const t = document.createElement('div');
-      t.className = 'toast';
-      t.innerHTML = msg;
-      c.appendChild(t);
-      setTimeout(() => t.remove(), 4500);
+    // Toasts render plain text so token metadata cannot inject HTML.
+    function showToast(message) {
+      const container = document.getElementById('toasts');
+      if (!container) return;
+      const toast = document.createElement('div');
+      toast.className = 'toast';
+      toast.textContent = String(message);
+      container.appendChild(toast);
+      setTimeout(() => toast.remove(), 4500);
     }
 
-    function formatUsd(amount) {
-      if (!amount || isNaN(amount)) return '$0';
+    function formatUsd(value) {
+      const amount = Number(value);
+      if (!Number.isFinite(amount) || amount <= 0) return '—';
       if (amount >= 1_000_000) return `$${(amount / 1_000_000).toFixed(1)}M`;
       if (amount >= 1_000) return `$${(amount / 1_000).toFixed(1)}K`;
-      return `$${amount.toFixed(0)}`;
+      return `$${amount.toFixed(2)}`;
     }
 
-    // Load active token details into Center & Right panels
+    function escapeHtml(value) {
+      return String(value ?? '').replace(/[&<>"']/g, (char) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      })[char]);
+    }
+
+    function safeHttpsUrl(value, allowedHosts) {
+      if (typeof value !== 'string' || !value.trim()) return null;
+      try {
+        const url = new URL(value);
+        if (url.protocol !== 'https:') return null;
+        if (allowedHosts && !allowedHosts.some((host) => url.hostname === host || url.hostname.endsWith('.' + host))) return null;
+        return url.href;
+      } catch {
+        return null;
+      }
+    }
+
+    // Load active token details into the center and right panels.
     function selectToken(token) {
+      if (!token || typeof token.tokenMint !== 'string') {
+        showToast('Token details are unavailable.');
+        return;
+      }
       activeToken = token;
-      
-      // Update Active Card Highlights
-      document.querySelectorAll('.radar-card').forEach(el => {
-        el.classList.toggle('active', el.dataset.mint === token.tokenMint);
+
+      document.querySelectorAll('.radar-card').forEach((element) => {
+        element.classList.toggle('active', element.dataset.mint === token.tokenMint);
       });
 
-      // Token Header
-      document.getElementById('token-name').innerText = `${token.tokenName || token.tokenSymbol} ($${token.tokenSymbol})`;
-      document.getElementById('token-age').innerText = token.ageText || '2m';
-      document.getElementById('token-mint').innerText = `MINT: ${token.tokenMint}`;
-      if (token.imageUrl) {
+      const symbol = String(token.tokenSymbol || 'TOKEN');
+      const name = String(token.tokenName || symbol);
+      const tokenName = document.getElementById('token-name');
+      tokenName.textContent = `${name} ($${symbol})`;
+      document.getElementById('token-age').textContent = token.ageText || '—';
+      document.getElementById('token-mint').textContent = `MINT: ${token.tokenMint}`;
+
+      const avatar = document.getElementById('token-avatar');
+      const imageUrl = safeHttpsUrl(token.imageUrl);
+      if (imageUrl) {
         const img = document.createElement('img');
-        img.src = token.imageUrl;
+        img.src = imageUrl;
+        img.alt = `${symbol} token logo`;
         img.className = 'token-avatar';
-        document.getElementById('token-avatar').replaceWith(img);
         img.id = 'token-avatar';
+        avatar.replaceWith(img);
+      } else if (avatar.tagName === 'IMG') {
+        const placeholder = document.createElement('div');
+        placeholder.id = 'token-avatar';
+        placeholder.className = 'token-avatar';
+        placeholder.textContent = '🪙';
+        avatar.replaceWith(placeholder);
       }
 
-      // DexScreener Chart
-      const chartUrl = token.dexUrl || `https://dexscreener.com/solana/${token.tokenMint}`;
-      document.getElementById('link-chart').href = chartUrl;
+      const mint = encodeURIComponent(token.tokenMint);
+      const candidateChartUrl = safeHttpsUrl(token.dexUrl, ['dexscreener.com']);
+      const chartUrl = candidateChartUrl || `https://dexscreener.com/solana/${mint}`;
+      const chartLink = document.getElementById('link-chart');
+      chartLink.href = chartUrl;
+      chartLink.setAttribute('aria-disabled', 'false');
+      chartLink.removeAttribute('tabindex');
+
       const nameLink = document.getElementById('token-name-link');
-      if (nameLink) nameLink.href = chartUrl;
-      const embedUrl = chartUrl.includes('?') ? `${chartUrl}?embed=1&theme=dark&trades=0` : `${chartUrl}?embed=1&theme=dark&trades=0`;
-      document.getElementById('dex-chart-iframe').src = embedUrl;
+      if (nameLink) {
+        nameLink.href = chartUrl;
+        nameLink.setAttribute('aria-disabled', 'false');
+        nameLink.removeAttribute('tabindex');
+      }
 
-      // Socials
-      const xBtn = document.getElementById('link-x');
-      if (token.xUrl) { xBtn.href = token.xUrl; xBtn.style.display = 'inline-block'; } else { xBtn.style.display = 'none'; }
-      const tgBtn = document.getElementById('link-tg');
-      if (token.tgUrl) { tgBtn.href = token.tgUrl; tgBtn.style.display = 'inline-block'; } else { tgBtn.style.display = 'none'; }
-      const webBtn = document.getElementById('link-web');
-      if (token.webUrl) { webBtn.href = token.webUrl; webBtn.style.display = 'inline-block'; } else { webBtn.style.display = 'none'; }
+      const embedUrl = new URL(chartUrl);
+      embedUrl.searchParams.set('embed', '1');
+      embedUrl.searchParams.set('theme', 'dark');
+      embedUrl.searchParams.set('trades', '0');
+      document.getElementById('dex-chart-iframe').src = embedUrl.href;
 
-      // Metrics
-      document.getElementById('m-price').innerText = token.priceUsd ? `$${token.priceUsd.toFixed(6)}` : '$0.00005';
-      document.getElementById('m-mc').innerText = formatUsd(token.marketCap || token.entryMarketCap);
-      const peakVal = token.peakPriceUsd && token.priceUsd ? Math.max(token.marketCap * 1.05, (token.peakPriceUsd / token.priceUsd) * token.marketCap) : token.marketCap * 1.08;
-      document.getElementById('m-peak').innerText = formatUsd(peakVal);
-      document.getElementById('m-liq').innerText = formatUsd(token.liquidityUsd || (token.marketCap * 0.35));
-      document.getElementById('m-vol').innerText = formatUsd(token.volume1h || (token.marketCap * 0.28));
-      document.getElementById('m-holders').innerText = token.holderCount || 393;
+      const socialLinks = [
+        ['link-x', token.xUrl],
+        ['link-tg', token.tgUrl],
+        ['link-web', token.webUrl],
+      ];
+      socialLinks.forEach(([id, rawUrl]) => {
+        const element = document.getElementById(id);
+        const url = safeHttpsUrl(rawUrl);
+        if (url) {
+          element.href = url;
+          element.style.display = 'inline-block';
+        } else {
+          element.removeAttribute('href');
+          element.style.display = 'none';
+        }
+      });
 
-      // Forensics
-      document.getElementById('aud-bundles').innerText = `${token.bundleCount || 10} • ${token.bundleInitialPct || 57}% ➔ ${token.bundleCurrentPct || 3.3}%`;
-      document.getElementById('aud-snipers').innerText = `${token.sniperCount || 3} • ${token.sniperInitialPct || 3}% ➔ ${token.sniperCurrentPct || 1.2}% 🤍`;
-      const devSol = token.devSolBalance ?? 0;
-      const devHold = token.devHoldingPct ?? 0;
-      const soldIcon = devHold === 0 ? '🟢' : '🔴';
-      document.getElementById('aud-dev').innerText = `${devSol} SOL | ${devHold}% (Sold: ${token.devSoldPct || 0}% ${soldIcon})`;
-      document.getElementById('aud-fake').innerText = `$${token.fakeVolumeUsd || 310} [${token.fakeVolumePct || 0.7}%]`;
+      const marketCap = Number(token.marketCap ?? token.currentMarketCap ?? token.entryMarketCap);
+      const price = Number(token.priceUsd);
+      const entryPrice = Number(token.entryPriceUsd);
+      const peakPrice = Number(token.peakPriceUsd);
+      const entryMarketCap = Number(token.entryMarketCap);
+      const peakMarketCap = peakPrice > 0 && entryPrice > 0 && entryMarketCap > 0
+        ? (peakPrice / entryPrice) * entryMarketCap
+        : 0;
 
-      const top20 = token.top20Pct || 31;
-      document.getElementById('aud-first20').innerText = `${top20}% | 📦 ${Math.round(top20 * 0.7)}%`;
+      document.getElementById('m-price').textContent = price > 0 ? `$${price.toPrecision(6)}` : '—';
+      document.getElementById('m-mc').textContent = formatUsd(marketCap);
+      document.getElementById('m-peak').textContent = formatUsd(peakMarketCap);
+      document.getElementById('m-liq').textContent = formatUsd(token.liquidityUsd);
+      document.getElementById('m-vol').textContent = formatUsd(token.volume1h);
+      document.getElementById('m-holders').textContent = Number.isFinite(Number(token.holderCount)) && token.holderCount != null
+        ? Number(token.holderCount).toLocaleString()
+        : '—';
 
-      // Render 20 Interactive Clickable Emojis
+      document.getElementById('aud-bundles').textContent =
+        `${token.bundleCount ?? '—'} • ${token.bundleInitialPct ?? '—'}% ➔ ${token.bundleCurrentPct ?? '—'}%`;
+      document.getElementById('aud-snipers').textContent =
+        `${token.sniperCount ?? '—'} • ${token.sniperInitialPct ?? '—'}% ➔ ${token.sniperCurrentPct ?? '—'}% 🤍`;
+      const devSol = token.devSolBalance ?? '—';
+      const devHold = token.devHoldingPct ?? '—';
+      const soldIcon = Number(token.devHoldingPct) === 0 ? '🟢' : '🔴';
+      document.getElementById('aud-dev').textContent =
+        `${devSol} SOL | ${devHold}% (Sold: ${token.devSoldPct ?? '—'}% ${soldIcon})`;
+      document.getElementById('aud-fake').textContent =
+        token.fakeVolumeUsd != null || token.fakeVolumePct != null
+          ? `$${token.fakeVolumeUsd ?? '—'} [${token.fakeVolumePct ?? '—'}%]`
+          : '—';
+
+      const top20 = token.top20Pct;
+      document.getElementById('aud-first20').textContent =
+        top20 == null ? '—' : `${top20}% top 20 holders`;
+
       const grid = document.getElementById('holder-grid');
-      grid.innerHTML = '';
-      const distribution = token.topHoldersDistribution || [];
+      grid.replaceChildren();
+      const distribution = Array.isArray(token.topHoldersDistribution) ? token.topHoldersDistribution : [];
       const emojis = ['🛠️', '📦', '📦', '📦', '🐳', '🐟', '🐟', '🐟', '🍤', '🐟', '🐟', '🐟', '🍤', '🐟', '🐟', '🐟', '🍤', '🐟', '🐳', '🐟'];
-      for (let i = 0; i < 20; i++) {
+      for (let i = 0; i < Math.min(20, Math.max(distribution.length, 1)); i++) {
         const item = distribution[i];
-        const addr = item?.address || token.tokenMint;
-        let emo = emojis[i];
-        if (item?.type === 'dev') emo = '🛠️';
-        else if (item?.type === 'bundle') emo = '📦';
-        else if (item?.type === 'whale') emo = '🐳';
-        else if (item?.type === 'fish') emo = '🐟';
-        else if (item?.type === 'shrimp') emo = '🍤';
+        const address = typeof item?.address === 'string' ? item.address : '';
+        const emoji = item?.type === 'dev' ? '🛠️'
+          : item?.type === 'bundle' ? '📦'
+          : item?.type === 'whale' ? '🐳'
+          : item?.type === 'fish' ? '🐟'
+          : item?.type === 'shrimp' ? '🍤'
+          : emojis[i];
 
-        const a = document.createElement('a');
-        a.className = 'holder-bubble';
-        a.href = `https://solscan.io/account/${addr}`;
-        a.target = '_blank';
-        a.title = `Holder #${i + 1}: ${item?.pct || '2.5'}% (${addr.slice(0, 4)}...${addr.slice(-4)})`;
-        a.innerText = emo;
-        grid.appendChild(a);
+        if (/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)) {
+          const link = document.createElement('a');
+          link.className = 'holder-bubble';
+          link.href = `https://solscan.io/account/${encodeURIComponent(address)}`;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          link.title = `Holder #${i + 1}: ${item?.pct ?? '—'}%`;
+          link.textContent = emoji;
+          grid.appendChild(link);
+        } else {
+          const bubble = document.createElement('span');
+          bubble.className = 'holder-bubble';
+          bubble.title = 'Holder address unavailable';
+          bubble.textContent = emoji;
+          grid.appendChild(bubble);
+        }
       }
     }
 
