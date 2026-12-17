@@ -7,7 +7,6 @@ import { terminalRoutes } from './routes/terminal.js';
 import { prisma } from './services/db.js';
 import { initEarlyTrendingCron } from './services/earlyTrending.js';
 import { initLossLearningEngine } from './services/lossLearner.js';
-import { initPaperTradingEngine } from './services/paperTrading.js';
 import { initPriceMilestoneTracker } from './services/priceTracker.js';
 import { redis } from './services/redis.js';
 import { bot, initTelegramCommands } from './services/telegram.js';
@@ -60,10 +59,7 @@ async function main() {
   // 3. Initialize Adaptive Loss-Learning Feedback Engine (Pre-computes flop signatures & danger zones)
   await initLossLearningEngine();
 
-  // 4. Initialize $1,000 Real-Market Paper Trading Engine
-  await initPaperTradingEngine();
-
-  // 5. Initialize Early Trending Discovery Engine (12s cycle)
+  // 4. Initialize Early Trending Discovery Engine (12s cycle)
   initEarlyTrendingCron();
 
   // 5. Initialize Price Milestone Tracker (+50% to 79X pumps & -50% retracements)
