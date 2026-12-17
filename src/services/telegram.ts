@@ -753,8 +753,8 @@ export function initTelegramCommands(): void {
           parse_mode: 'HTML',
           reply_markup: {
             inline_keyboard: [
-              [{ text: '⚙️ Set Trade Volume ($10-$50)', url: `https://t.me/${botUser}?start=tradesize` }],
-              [{ text: '🔐 Connect Sniper Wallet (Private DM)', url: `https://t.me/${botUser}?start=connect` }],
+              [{ text: '💬 Open Private Monitoring Dashboard', url: `https://t.me/${botUser}?start=dashboard` }],
+              [{ text: '🏆 Top Gainers', callback_data: 'cmd_top' }, { text: '📈 Price Milestones', callback_data: 'cmd_milestones' }],
             ],
           },
         });
@@ -1608,13 +1608,13 @@ export function initTelegramCommands(): void {
       } else if (data === 'cmd_help') {
         await bot.sendMessage(
           chatId,
-          `📖 <b>Quick Bot Guide & Operating Principles:</b>\n` +
-          `• <b>Optimal Capital:</b> Minimum deposit of $1,000 (in SOL) recommended for optimal operation\n` +
-          `• <b>Customizable Volume:</b> Select $10, $15, $20, $30, $40, $45, or $50 per trade (/tradesize)\n` +
-          `• <b>Transparent Fees:</b> 1% entry fee • 15% profit fee on winning trades (including manual exits) • 0% fee on loss\n` +
-          `• <b>Continuous Radar:</b> Scans breakout gems every 35s with strict RugCheck security\n` +
-          `• <b>Trend Rider:</b> At 2X, sells 50% to recover initial capital risk-free; moonbag rides uncapped\n` +
-          `• <b>Commands:</b> <code>/tradesize</code>, <code>/portfolio</code>, <code>/positions</code>, <code>/exitall</code>, <code>/predict</code>`,
+          `📖 <b>SolanaBot Monitoring Guide:</b>\n` +
+          `• Multi-source token discovery and market-data monitoring\n` +
+          `• Token metadata, on-chain risk checks and AI-assisted summaries\n` +
+          `• Daily alerts, top observed gainers, drawdown reports and price milestones\n` +
+          `• Commands: <code>/scan</code>, <code>/daily</code>, <code>/top</code>, <code>/flops</code>, <code>/milestones</code>, <code>/weekly</code>, <code>/audit</code>\n` +
+          `• Trading, wallet generation, deposits and withdrawals are disabled\n` +
+          `• No paper trades, simulated portfolio, or live transaction execution`,
           { parse_mode: 'HTML' }
         );
       } else if (data === 'cmd_early') {
@@ -1781,7 +1781,7 @@ export function initTelegramCommands(): void {
     bot.startPolling({ restart: true }).catch((err) => {
       console.warn('⚠️ Telegram polling start skipped:', err.message);
     });
-    console.log('🤖 Telegram interactive command listeners activated (/daily, /top, /milestones, /positions, /autosnipe)');
+    console.log('🤖 Telegram monitoring command listeners activated (/daily, /top, /milestones, /positions)');
   }
 }
 
