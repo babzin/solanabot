@@ -1,4 +1,6 @@
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { timingSafeEqual } from 'crypto';
+import { env } from '../config/env.js';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -377,17 +379,65 @@ export async function terminalRoutes(fastify: FastifyInstance): Promise<void> {
   });
 
   /**
-   * Reset Trading Wallet - Resets to fresh $1,000.00 USD starting balance
+   * Admin-only paper wallet controls.
+   * This project currently maintains one shared simulator wallet, not per-user wallets.
    */
-  fastify.post('/api/paper/reset', async (_request: FastifyRequest, reply: FastifyReply) => {
-    return reply.code(403).send({ success: false, error: 'Paper portfolio write endpoints are disabled until authenticated user-level access control is implemented.' });
+  const authorizePaperWalletAdmin = (request: FastifyRequest, reply: FastifyReply): boolean => {
+    const suppliedKey = request.headers['x-admin-key'];
+    const expectedKey = env.ADMIN_SECRET_KEY;
+    if (!expectedKey) {
+      reply.code(503).send({ success: false, error: 'Paper wallet controls unavailable: configure ADMIN_SECRET_KEY (32+ characters).' });
+      return false;
+    }
+    if (typeof suppliedKey !== 'string') {
+      reply.code(401).send({ success: false, error: 'Admin authorization required.' });
+      return false;
+    }
+    const supplied = Buffer.from(suppliedKey, 'utf8');
+    const expected = Buffer.from(expectedKey, 'utf8');
+    if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
+      reply.code(401).send({ success: false, error: 'Invalid admin authorization.' });
+      return false;
+    }
+    return true;
+  };
+
+  /**
+   * Reset shared paper wallet to $1,000 and clear open positions + paper history.
+   */
+  fastify.post('/api/paper/reset', async (request: FastifyRequest, reply: FastifyReply) => {
+    if (!authorizePaperWalletAdmin(request, reply)) return;
+    try {
+      const { resetPaperTradingWallet } = await import('../services/paperTrading.js');
+      const wallet = await resetPaperTradingWallet();
+      return reply.send({ success: true, message: 'Paper wallet reset to $1,000.00. Open positions and paper history were cleared.', wallet });
+    } catch (err: any) {
+      request.log.error({ err }, 'Paper wallet reset failed');
+      return reply.code(500).send({ success: false, error: 'Paper wallet reset failed.' });
+    }
   });
 
   /**
-   * Fund / Top-up Trading Wallet with custom or default amount
+   * Admin-only paper wallet top-up. Accepts a positive USD amount up to $100,000.
    */
   fastify.post('/api/paper/fund', async (request: FastifyRequest<{ Body: { amountUsd?: number } }>, reply: FastifyReply) => {
-    return reply.code(403).send({ success: false, error: 'Paper portfolio write endpoints are disabled until authenticated user-level access control is implemented.' });
+    if (!authorizePaperWalletAdmin(request, reply)) return;
+    const amountUsd = request.body?.amountUsd;
+    if (typeof amountUsd !== 'number' || !Number.isFinite(amountUsd) || amountUsd <= 0 || amountUsd > 100000) {
+      return reply.code(400).send({ success: false, error: 'amountUsd must be a number greater than $0 and no more than $100,000.' });
+    }
+    const roundedAmount = Math.round(amountUsd * 100) / 100;
+    if (roundedAmount <= 0) {
+      return reply.code(400).send({ success: false, error: 'Top-up amount must be at least $0.01.' });
+    }
+    try {
+      const { topUpPaperTradingWallet } = await import('../services/paperTrading.js');
+      const wallet = await topUpPaperTradingWallet(roundedAmount);
+      return reply.send({ success: true, message: `Paper wallet topped up by ${roundedAmount.toFixed(2)}.`, wallet });
+    } catch (err: any) {
+      request.log.error({ err }, 'Paper wallet top-up failed');
+      return reply.code(500).send({ success: false, error: 'Paper wallet top-up failed.' });
+    }
   });
 
   /**
