@@ -2591,9 +2591,7 @@ export function initTelegramCommands(): void {
               await bot.sendMessage(userId, `⚠️ Sell execution error: ${err.message}`).catch(() => {});
             }
           } else {
-            // Paper / operator fallback
-            const sellResult = await executeSnipeSell(mint, undefined, undefined, pct);
-            await dispatchSnipeSellNotification(sellResult, chatId);
+            await bot.sendMessage(chatId, 'No user wallet is connected. Live execution is disabled and no simulated trade will be created.', { parse_mode: 'HTML' });
           }
         }
       } else if (data === 'cmd_exit_all') {
