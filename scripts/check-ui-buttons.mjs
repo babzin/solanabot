@@ -7,7 +7,7 @@ const groupDashboard = fs.readFileSync('src/services/groupPinnedDashboard.ts', '
 const terminalHtml = fs.readFileSync('src/views/terminal.html', 'utf8');
 const terminalRoutes = fs.readFileSync('src/routes/terminal.ts', 'utf8');
 
-const keyboardSources = telegram + '\n' + groupDashboard;
+for (const match of keyboardSources.matchAll(/callback_data:\s*(['"])(.*?)\1/g)) {
 const callbackIds = new Set();
 for (const match of keyboardSources.matchAll(/callback_data:\s*(['"])(.*?)\\1/g)) {
   callbackIds.add(match[2]);
@@ -49,7 +49,7 @@ for (const endpoint of ['/api/trending', '/api/flops', '/api/events', '/api/toke
 for (const route of ["fastify.get('/api/trending'", "fastify.get('/api/flops'", "fastify.get('/api/events'", "fastify.get('/api/token/:mint'"]) {
   assert.ok(terminalRoutes.includes(route), `Terminal endpoint ${route} must exist`);
 }
-
+const scripts = [...terminalHtml.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
 const scripts = [...terminalHtml.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)];
 assert.ok(scripts.length > 0, 'Terminal must include its client script');
 for (const [, source] of scripts) {
