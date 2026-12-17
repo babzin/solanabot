@@ -404,6 +404,18 @@ ${row2}
 /**
  * Dispatches an Early & Whale Radar alert formatted exactly like @solearlytrending
  */
+export async function sendUserWalletDashboard(
+  chatId: number | string,
+  _userId: string,
+  _messageIdToEdit?: number
+): Promise<void> {
+  await bot.sendMessage(
+    chatId,
+    '💼 <b>Wallet controls are disabled.</b> SolanaBot currently monitors tokens and sends risk alerts only. Do not send private keys, generate bot wallets, or request deposits/withdrawals here.',
+    { parse_mode: 'HTML' }
+  );
+}
+
 export async function dispatchEarlyTrendingAlert(
   candidate: any,
   dailyIndex: number = 1
@@ -1194,6 +1206,7 @@ export function initTelegramCommands(): void {
     try {
       const { getLearnedLossDashboard } = await import('./lossLearner.js');
       const dash = getLearnedLossDashboard();
+      const botUser = env.TELEGRAM_BOT_USERNAME || 'MySolanaSBot';
       await bot.sendMessage(msg.chat.id, dash, {
         parse_mode: 'HTML',
         reply_markup: {
