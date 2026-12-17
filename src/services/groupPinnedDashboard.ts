@@ -193,9 +193,6 @@ export function buildPrivateDashboardKeyboard(): any {
   return {
     inline_keyboard: [
       [
-        { text: '💼 My Positions', callback_data: 'cmd_positions' },
-      ],
-      [
         { text: '🏆 Top Gainers', callback_data: 'cmd_top' },
         { text: '📉 Daily Flops', callback_data: 'cmd_flops' },
       ],
