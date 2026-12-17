@@ -15,6 +15,7 @@ import { fileURLToPath } from 'url';
 import { env } from '../config/env.js';
 import { prisma } from './db.js';
 import { decryptUserKeypair } from './encryption.js';
+import { fetchLiveSolPrice } from './solPrice.js';
 
 const LIVE_TRANSACTIONS_ENABLED = false;
 
@@ -93,7 +94,6 @@ export interface SnipedPosition {
   closedAt?: number;
   realizedSolProfit: number;
   exitReason?: string;
-  isSimulated: boolean;
   firstUnderStopLossAt?: number;
   tradeVolumeUsd?: number;
   entryFeeSol?: number;
@@ -203,7 +203,6 @@ function computeFilterMode(receiveSafe: boolean, receiveRisk: boolean): FilterMo
 export async function getSolForFixedUsd(targetUsd: number = 10.0): Promise<number> {
   const safeUsd = sanitizeTradeSizeUsd(targetUsd);
   try {
-    const { fetchLiveSolPrice } = await import('./paperTrading.js');
     const solPrice = await fetchLiveSolPrice();
     if (solPrice > 10) {
       return Number(Math.max(0.005, safeUsd / solPrice).toFixed(4));
@@ -482,7 +481,6 @@ export function recordUserPosition(
   entryPriceUsd: number,
   solInvested: number,
   initialTokens: number,
-  isSimulated: boolean = true,
   tradeVolumeUsd: number = DEFAULT_TRADE_SIZE_USD,
   entryFeeSol: number = 0,
   entryFeeUsd: number = 0
@@ -501,7 +499,6 @@ export function recordUserPosition(
     status: 'OPEN',
     createdAt: Date.now(),
     realizedSolProfit: 0,
-    isSimulated,
     tradeVolumeUsd,
     entryFeeSol,
     entryFeeUsd,
@@ -610,7 +607,7 @@ export async function executeUserSnipeTrade(
   priceUsd?: number
 ): Promise<SnipeResult> {
   if (!LIVE_TRANSACTIONS_ENABLED) {
-    return { success: false, simulated: true, signature: '', solAmount: 0, tokenAmount: 0, tokenMint, error: 'Live trading is disabled in this monitoring-only build.' };
+    return { success: false, simulated: false, signature: '', solAmount: 0, tokenAmount: 0, tokenMint, error: 'Live trading is disabled in this monitoring-only build.' };
   }
   const { userId, keypair } = userCtx;
   const lamports = Math.floor(solAmount * 1e9);
@@ -623,7 +620,6 @@ export async function executeUserSnipeTrade(
   const entryFeeSol = Number((solAmount * BOT_ENTRY_FEE_RATE).toFixed(6));
   let solPrice = 155.0;
   try {
-    const { fetchLiveSolPrice } = await import('./paperTrading.js');
     const p = await fetchLiveSolPrice();
     if (p > 10) solPrice = p;
   } catch {}
@@ -681,7 +677,6 @@ export async function executeUserSnipeTrade(
         priceUsd || 0.0001,
         solAmount,
         estimatedTokens,
-        false,
         tradeVolumeUsd,
         entryFeeSol,
         entryFeeUsd
@@ -724,92 +719,9 @@ export async function executeUserSnipeTrade(
       };
     }
 
-    // 3. Simulation / Paper-Trading fallback (zero-risk)
-    const simulatedSignature = `sim_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
-    recordUserPosition(
-      userId,
-      tokenMint,
-      tokenSymbol || 'TOKEN',
-      priceUsd || 0.0001,
-      solAmount,
-      estimatedTokens,
-      true,
-      tradeVolumeUsd,
-      entryFeeSol,
-      entryFeeUsd
-    );
-
-    try {
-      const { recordFeeRevenue } = await import('./adminConfig.js');
-      await recordFeeRevenue({
-        feeType: 'ENTRY_FEE_1PCT',
-        solAmount: entryFeeSol,
-        usdAmount: entryFeeUsd,
-        isLive: false,
-        userId,
-        tokenMint,
-        signature: simulatedSignature,
-      });
-    } catch {}
-
-    return {
-      success: true,
-      simulated: true,
-      signature: simulatedSignature,
-      solAmount,
-      entryFeeSol,
-      entryFeeUsd,
-      tokenAmount: estimatedTokens,
-      tokenMint,
-      tokenSymbol,
-      priceUsd,
-      routePlan: quoteData.routePlan?.[0]?.swapInfo?.label || 'Jupiter Instant Route',
-    };
+    return { success: false, simulated: false, signature: '', solAmount: 0, tokenAmount: 0, tokenMint, tokenSymbol, priceUsd, error: 'Live execution is unavailable; no simulated trade was created.' };
   } catch (err: any) {
-    console.warn(`⚠️ Jupiter quote notice for ${tokenMint}: ${err.message}. Using simulation.`);
-
-    const estimatedTokens = priceUsd && priceUsd > 0 ? (solAmount * 160) / priceUsd : solAmount * 50_000_000;
-    const simulatedSignature = `sim_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
-
-    recordUserPosition(
-      userId,
-      tokenMint,
-      tokenSymbol || 'TOKEN',
-      priceUsd || 0.0001,
-      solAmount,
-      estimatedTokens,
-      true,
-      tradeVolumeUsd,
-      entryFeeSol,
-      entryFeeUsd
-    );
-
-    try {
-      const { recordFeeRevenue } = await import('./adminConfig.js');
-      await recordFeeRevenue({
-        feeType: 'ENTRY_FEE_1PCT',
-        solAmount: entryFeeSol,
-        usdAmount: entryFeeUsd,
-        isLive: false,
-        userId,
-        tokenMint,
-        signature: simulatedSignature,
-      });
-    } catch {}
-
-    return {
-      success: true,
-      simulated: true,
-      signature: simulatedSignature,
-      solAmount,
-      entryFeeSol,
-      entryFeeUsd,
-      tokenAmount: estimatedTokens,
-      tokenMint,
-      tokenSymbol,
-      priceUsd,
-      routePlan: 'Pump.fun Bonding Curve Direct',
-    };
+    return { success: false, simulated: false, signature: '', solAmount: 0, tokenAmount: 0, tokenMint, tokenSymbol, priceUsd, error: `Live buy failed: ${err.message}` };
   }
 }
 
@@ -842,7 +754,6 @@ export async function executeUserSnipeSell(
 
   let solPrice = 155.0;
   try {
-    const { fetchLiveSolPrice } = await import('./paperTrading.js');
     const p = await fetchLiveSolPrice();
     if (p > 10) solPrice = p;
   } catch {}
@@ -971,260 +882,9 @@ export async function executeUserSnipeSell(
       }
     }
 
-    // Simulation fallback
-    const simulatedSignature = `sim_sell_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
-
-    const estimatedGrossSol = pos
-      ? pos.solInvested * (sellPercent / 100) * ((priceUsd || pos.entryPriceUsd) / pos.entryPriceUsd)
-      : 0.1 * (sellPercent / 100);
-
-    const costBasisSol = pos ? pos.solInvested * (sellPercent / 100) : 0.1 * (sellPercent / 100);
-    const grossProfitSol = estimatedGrossSol - costBasisSol;
-    const isProfitable = grossProfitSol > 0.000001;
-
-    let profitFeeSol = 0;
-    let profitFeeUsd = 0;
-    let netSolReceived = estimatedGrossSol;
-
-    if (isProfitable) {
-      profitFeeSol = Number((grossProfitSol * BOT_PROFIT_FEE_RATE).toFixed(6));
-      profitFeeUsd = Number((profitFeeSol * solPrice).toFixed(2));
-      netSolReceived = Number((estimatedGrossSol - profitFeeSol).toFixed(6));
-    }
-
-    if (pos) {
-      pos.profitFeeSol = (pos.profitFeeSol || 0) + profitFeeSol;
-      pos.profitFeeUsd = (pos.profitFeeUsd || 0) + profitFeeUsd;
-      pos.totalBotFeesSol = (pos.entryFeeSol || 0) + pos.profitFeeSol;
-      pos.totalBotFeesUsd = (pos.entryFeeUsd || 0) + pos.profitFeeUsd;
-    }
-
-    if (isProfitable && profitFeeSol > 0) {
-      try {
-        const { recordFeeRevenue } = await import('./adminConfig.js');
-        await recordFeeRevenue({
-          feeType: 'PROFIT_FEE_15PCT',
-          solAmount: profitFeeSol,
-          usdAmount: profitFeeUsd,
-          isLive: false,
-          userId,
-          tokenMint,
-          signature: simulatedSignature,
-        });
-      } catch {}
-    }
-
-    return {
-      success: true,
-      simulated: true,
-      signature: simulatedSignature,
-      solAmount: Number(netSolReceived.toFixed(4)),
-      grossSol: Number(estimatedGrossSol.toFixed(4)),
-      grossProfitSol: Number(grossProfitSol.toFixed(6)),
-      profitFeeSol,
-      profitFeeUsd,
-      isProfitable,
-      tokenAmount: pos ? pos.remainingTokens * (sellPercent / 100) : 100_000,
-      tokenMint,
-      tokenSymbol,
-      priceUsd,
-      routePlan: 'Jupiter Route Simulation',
-    };
+    return { success: false, simulated: false, signature: '', solAmount: 0, tokenAmount: 0, tokenMint, tokenSymbol, priceUsd, error: 'Live execution is unavailable; no simulated sell was created.' };
   } catch (err: any) {
-    return {
-      success: false,
-      simulated: true,
-      signature: `err_${Date.now()}`,
-      solAmount: 0,
-      tokenAmount: 0,
-      tokenMint,
-      tokenSymbol,
-      error: err.message,
-    };
-  }
-}
-
-export interface TpSlActionTriggered {
-  position: SnipedPosition;
-  action: 'TAKE_PROFIT_2X' | 'TAKE_PROFIT_5X' | 'TRAILING_STOP' | 'HARD_STOP';
-  gainPercent: number;
-  solAmount: number;
-  message: string;
-}
-
-export interface UserTpSlNotification {
-  userId: string;
-  telegramChatId: string;
-  action: TpSlActionTriggered;
-}
-
-/**
- * Checks all active user positions for a token against 2X Principal De-Risk & Trailing Stop rules
- */
-export async function checkAllUserPositionsTpSl(
-  tokenMint: string,
-  currentPriceUsd: number
-): Promise<UserTpSlNotification[]> {
-  const notifications: UserTpSlNotification[] = [];
-
-  for (const [userId, positions] of inMemoryUserPositions.entries()) {
-    const pos = positions.find((p) => p.tokenMint === tokenMint && p.status !== 'CLOSED');
-    if (!pos) continue;
-
-    const userPref = await getUserPreferences(userId);
-    pos.currentPriceUsd = currentPriceUsd;
-    pos.peakPriceUsd = Math.max(pos.peakPriceUsd, currentPriceUsd);
-
-    const gainFromEntryPct = ((currentPriceUsd - pos.entryPriceUsd) / pos.entryPriceUsd) * 100;
-
-    // 1. Take Profit at +100% (2X) - Sell 50% of tokens to secure original SOL!
-    const tpTargetPct = userPref.takeProfitPercent || 100.0;
-    if (pos.status === 'OPEN' && gainFromEntryPct >= tpTargetPct) {
-      console.log(`🎯 [AUTONOMOUS 2X DE-RISK] User ${userId} $${pos.tokenSymbol} reached +${gainFromEntryPct.toFixed(1)}%!`);
-
-      const sellRes = await executeUserSnipeSell(userId, pos.tokenMint, pos.tokenSymbol, currentPriceUsd, 50);
-      const solSecured = sellRes.solAmount || pos.solInvested;
-
-      pos.status = 'PARTIAL_TP_2X';
-      pos.remainingTokens = pos.initialTokens * 0.5;
-      pos.realizedSolProfit += solSecured;
-      persistUserFiles();
-
-      notifications.push({
-        userId,
-        telegramChatId: userPref.telegramChatId || userId,
-        action: {
-          position: pos,
-          action: 'TAKE_PROFIT_2X',
-          gainPercent: gainFromEntryPct,
-          solAmount: solSecured,
-          message:
-            `🎯 <b>[PRIVATE ALERT] 2X PRINCIPAL DE-RISKED!</b>\n\n` +
-            `🪙 <b>Token:</b> $${pos.tokenSymbol} (+${gainFromEntryPct.toFixed(0)}%)\n` +
-            `💵 <b>Returned:</b> <code>+${solSecured.toFixed(3)} SOL</code> (Original principal safe!)\n` +
-            `💎 <b>Runner:</b> Remaining bag riding trend with 0 risk.`,
-        },
-      });
-      continue;
-    }
-
-    // 2. Uncapped Moonbag Trailing Stop (35% pullback from peak)
-    const dropFromPeakPct = ((pos.peakPriceUsd - currentPriceUsd) / pos.peakPriceUsd) * 100;
-    const trailingStopThreshold = userPref.trailingStopPct || 35.0;
-
-    if (pos.status === 'PARTIAL_TP_2X' && dropFromPeakPct >= trailingStopThreshold && pos.remainingTokens > 0) {
-      const peakMultiplier = Number((pos.peakPriceUsd / pos.entryPriceUsd).toFixed(2));
-      console.log(`🛡️ [AUTONOMOUS TRAILING STOP] User ${userId} $${pos.tokenSymbol} trailed down -${dropFromPeakPct.toFixed(1)}% from peak (${peakMultiplier}X).`);
-
-      const sellRes = await executeUserSnipeSell(userId, pos.tokenMint, pos.tokenSymbol, currentPriceUsd, 100);
-      const moonbagSol = sellRes.solAmount || pos.solInvested * (currentPriceUsd / pos.entryPriceUsd) * 0.5;
-
-      pos.status = 'CLOSED';
-      pos.closedAt = Date.now();
-      pos.remainingTokens = 0;
-      pos.realizedSolProfit += moonbagSol;
-      pos.exitReason = 'TRAILING_STOP';
-      persistUserFiles();
-
-      notifications.push({
-        userId,
-        telegramChatId: userPref.telegramChatId || userId,
-        action: {
-          position: pos,
-          action: 'TRAILING_STOP',
-          gainPercent: gainFromEntryPct,
-          solAmount: moonbagSol,
-          message:
-            `🛑 <b>[PRIVATE ALERT] TREND EXIT TRIGGERED</b>\n\n` +
-            `🪙 <b>Token:</b> $${pos.tokenSymbol}\n` +
-            `🔝 <b>Peak Reached:</b> <code>${peakMultiplier}X</code> (Trailed -${dropFromPeakPct.toFixed(0)}%)\n` +
-            `💰 <b>Final Profit:</b> <code>+${pos.realizedSolProfit.toFixed(3)} SOL</code>`,
-        },
-      });
-    }
-  }
-
-  return notifications;
-}
-
-/**
- * Transfers SOL from user's sniper keypair to an external destination address
- */
-export async function executeSolWithdrawal(
-  telegramUserId: string,
-  destinationAddress: string,
-  amountSol: number | 'ALL'
-): Promise<{ success: boolean; signature?: string; solTransferred: number; error?: string }> {
-  if (!LIVE_TRANSACTIONS_ENABLED) {
-    return { success: false, solTransferred: 0, error: 'Live wallet withdrawals are disabled in this monitoring-only build.' };
-  }
-  const userPref = await getUserPreferences(telegramUserId);
-  if (!userPref.encryptedSecret || !userPref.encryptionIv || !userPref.encryptionTag) {
-    return { success: false, solTransferred: 0, error: 'No wallet connected.' };
-  }
-
-  let keypair: Keypair;
-  try {
-    keypair = decryptUserKeypair(userPref.encryptedSecret, userPref.encryptionIv, userPref.encryptionTag);
-  } catch (err: any) {
-    return { success: false, solTransferred: 0, error: `Decryption error: ${err.message}` };
-  }
-
-  let destPubkey: PublicKey;
-  try {
-    destPubkey = new PublicKey(destinationAddress.trim());
-  } catch {
-    return { success: false, solTransferred: 0, error: 'Invalid Solana destination address.' };
-  }
-
-  const rpcUrl = env.HELIUS_RPC_URL || 'https://api.mainnet-beta.solana.com';
-  const connection = new Connection(rpcUrl, 'confirmed');
-
-  try {
-    const balanceLamports = await connection.getBalance(keypair.publicKey);
-    const feeBufferLamports = 10_000; // 0.00001 SOL buffer for network fee
-
-    let transferLamports = 0;
-    if (amountSol === 'ALL') {
-      transferLamports = Math.max(0, balanceLamports - feeBufferLamports);
-    } else {
-      transferLamports = Math.floor(amountSol * LAMPORTS_PER_SOL);
-    }
-
-    if (transferLamports <= 0 || balanceLamports < transferLamports + feeBufferLamports) {
-      const availableSol = (balanceLamports / LAMPORTS_PER_SOL).toFixed(4);
-      return {
-        success: false,
-        solTransferred: 0,
-        error: `Insufficient balance. Available: ${availableSol} SOL (Network gas fee requires ~0.00001 SOL).`,
-      };
-    }
-
-    const { blockhash } = await connection.getLatestBlockhash('confirmed');
-    const transaction = new Transaction({ recentBlockhash: blockhash, feePayer: keypair.publicKey }).add(
-      SystemProgram.transfer({
-        fromPubkey: keypair.publicKey,
-        toPubkey: destPubkey,
-        lamports: transferLamports,
-      })
-    );
-
-    transaction.sign(keypair);
-    const rawTx = transaction.serialize();
-    const signature = await connection.sendRawTransaction(rawTx, { skipPreflight: false });
-    await connection.confirmTransaction(signature, 'confirmed');
-
-    const solTransferred = Number((transferLamports / LAMPORTS_PER_SOL).toFixed(4));
-    console.log(`💸 [SOL WITHDRAWAL] User ${telegramUserId} withdrew ${solTransferred} SOL to ${destPubkey.toBase58()}. Tx: https://solscan.io/tx/${signature}`);
-
-    return {
-      success: true,
-      signature,
-      solTransferred,
-    };
-  } catch (err: any) {
-    console.error(`⚠️ Withdrawal error for ${telegramUserId}:`, err.message);
-    return { success: false, solTransferred: 0, error: err.message };
+    return { success: false, simulated: false, signature: '', solAmount: 0, tokenAmount: 0, tokenMint, tokenSymbol, priceUsd, error: `Live sell failed: ${err.message}` };
   }
 }
 
