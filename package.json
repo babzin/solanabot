@@ -12,7 +12,8 @@
     "start": "node --dns-result-order=ipv4first dist/index.js",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
-    "tunnel": "tsx scripts/tunnel.ts"
+    "tunnel": "tsx scripts/tunnel.ts",
+    "check:buttons": "node scripts/check-ui-buttons.mjs"
   },
   "keywords": [
     "solana",
