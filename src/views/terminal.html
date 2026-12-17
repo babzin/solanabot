@@ -961,6 +961,7 @@
             <div class="audit-title" style="display: flex; justify-content: space-between; align-items: center;">
               <span style="color: var(--cyan);">💼 $1,000 Alpha Portfolio (Max $10/Trade)</span>
               <div style="display: flex; gap: 6px;">
+                <button id="btn-paper-topup" onclick="topUpPaperWalletUI()" style="background: rgba(0, 255, 135, 0.12); border: 1px solid rgba(0, 255, 135, 0.35); color: #00ff87; border-radius: 4px; padding: 2px 8px; font-size: 10px; font-weight: 700; cursor: pointer; font-family: 'JetBrains Mono'; transition: all 0.2s ease;">＋ Top Up</button>
                 <button id="btn-paper-reset" onclick="resetPaperWalletUI()" style="background: rgba(0, 240, 255, 0.15); border: 1px solid rgba(0, 240, 255, 0.4); color: var(--cyan); border-radius: 4px; padding: 2px 8px; font-size: 10px; font-weight: 700; cursor: pointer; font-family: 'JetBrains Mono'; transition: all 0.2s ease;">🔄 Reset $1,000</button>
                 <button id="btn-paper-exit-all" onclick="exitAllTradesUI()" style="background: rgba(255, 59, 48, 0.2); border: 1px solid rgba(255, 59, 48, 0.6); color: #ff6b6b; border-radius: 4px; padding: 2px 8px; font-size: 10px; font-weight: 700; cursor: pointer; font-family: 'JetBrains Mono'; transition: all 0.2s ease;">🚨 Exit All</button>
               </div>
@@ -1463,23 +1464,93 @@
       } catch (err) {}
     }
 
+    // Admin key is requested per action, held only in memory for this request, and never saved in browser storage.
+    function requestPaperAdminKey() {
+      return new Promise((resolve) => {
+        const overlay = document.createElement('div');
+        overlay.style.cssText = 'position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.78);display:flex;align-items:center;justify-content:center;padding:20px;';
+        const panel = document.createElement('form');
+        panel.style.cssText = 'width:min(420px,100%);background:#101622;border:1px solid rgba(0,240,255,.35);border-radius:12px;padding:22px;color:#e8f0ff;font-family:Outfit,sans-serif;box-shadow:0 20px 60px rgba(0,0,0,.5);';
+        panel.innerHTML = '<h3 style="margin:0 0 8px;color:#00f0ff;">Admin authorization</h3><p style="font-size:13px;color:#9aa7ba;margin:0 0 14px;">Enter ADMIN_SECRET_KEY to change the shared paper wallet. This key is not stored.</p><input type="password" autocomplete="current-password" required placeholder="Admin secret key" style="box-sizing:border-box;width:100%;padding:12px;border-radius:7px;border:1px solid #334155;background:#080c13;color:#fff;margin-bottom:16px;"><div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" data-cancel style="padding:9px 14px;border-radius:6px;border:1px solid #334155;background:#182131;color:#cbd5e1;cursor:pointer;">Cancel</button><button type="submit" style="padding:9px 14px;border-radius:6px;border:1px solid #00f0ff;background:rgba(0,240,255,.15);color:#00f0ff;font-weight:700;cursor:pointer;">Authorize</button></div>';
+        const input = panel.querySelector('input');
+        panel.addEventListener('submit', (event) => {
+          event.preventDefault();
+          const key = input.value;
+          overlay.remove();
+          resolve(key || null);
+        });
+        panel.querySelector('[data-cancel]').addEventListener('click', () => {
+          overlay.remove();
+          resolve(null);
+        });
+        overlay.addEventListener('click', (event) => {
+          if (event.target === overlay) {
+            overlay.remove();
+            resolve(null);
+          }
+        });
+        overlay.appendChild(panel);
+        document.body.appendChild(overlay);
+        input.focus();
+      });
+    }
+
     async function resetPaperWalletUI() {
-      if (!confirm('Are you sure you want to reset the portfolio to a fresh $1,000.00 USD starting balance?')) return;
+      if (!confirm('RESET the shared paper account to $1,000? This closes/removes all open simulated positions and clears paper trade history and performance stats. This does not affect real funds.')) return;
+      const adminKey = await requestPaperAdminKey();
+      if (!adminKey) return;
+      const button = document.getElementById('btn-paper-reset');
+      if (button) button.disabled = true;
       try {
         const res = await fetch('/api/paper/reset', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'x-admin-key': adminKey },
           body: '{}',
         });
         const data = await res.json();
         if (data.success) {
-          showToast('🔄 <b>PORTFOLIO RESET:</b> Restored balance to <b>$1,000.00 USD</b>!');
+          showToast('🔄 <b>PAPER ACCOUNT RESET:</b> Balance restored to <b>$1,000.00</b>; open positions and history cleared.');
           await loadPaperPortfolio();
         } else {
           showToast(`⚠️ Reset notice: ${data.error || 'Failed'}`);
         }
       } catch (err) {
         showToast(`⚠️ Reset error: ${err.message}`);
+      } finally {
+        if (button) button.disabled = false;
+      }
+    }
+
+    async function topUpPaperWalletUI() {
+      const amountText = prompt('How much virtual paper money should be added? Enter USD amount (maximum $100,000), e.g. 500 or 1000:');
+      if (amountText === null) return;
+      const amountUsd = Number(amountText.trim());
+      if (!Number.isFinite(amountUsd) || amountUsd <= 0 || amountUsd > 100000) {
+        showToast('⚠️ Enter a valid amount greater than $0 and no more than $100,000.');
+        return;
+      }
+      const adminKey = await requestPaperAdminKey();
+      if (!adminKey) return;
+      if (!confirm(`Add ${amountUsd.toFixed(2)} in virtual funds to the shared paper account? Existing positions and trade history will be kept.`)) return;
+      const button = document.getElementById('btn-paper-topup');
+      if (button) button.disabled = true;
+      try {
+        const res = await fetch('/api/paper/fund', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-admin-key': adminKey },
+          body: JSON.stringify({ amountUsd }),
+        });
+        const data = await res.json();
+        if (data.success) {
+          showToast(`💵 <b>PAPER TOP-UP:</b> Added <b>+${amountUsd.toFixed(2)}</b> virtual funds. New cash: <b>${Number(data.wallet?.liquidCashUsd || 0).toFixed(2)}</b>.`);
+          await loadPaperPortfolio();
+        } else {
+          showToast(`⚠️ Top-up notice: ${data.error || 'Failed'}`);
+        }
+      } catch (err) {
+        showToast(`⚠️ Top-up error: ${err.message}`);
+      } finally {
+        if (button) button.disabled = false;
       }
     }
 
