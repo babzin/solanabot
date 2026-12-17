@@ -124,18 +124,13 @@ export function buildConstantBotGuideKeyboard(): any {
         { text: '💬 Open Private DM ➔', url: `https://t.me/${botUsername}?start=dashboard` },
       ],
       [
-        { text: '⚙️ Set Trade Volume ($10-$50)', url: `https://t.me/${botUsername}?start=tradesize` },
-        { text: '🔐 Connect Sniper Wallet', url: `https://t.me/${botUsername}?start=connect` },
       ],
     ],
   };
 }
 
 /**
- * Builds the 6-Hour Community Performance & PnL Report text.
- * Displays:
- * 1. Wins, losses, win rate, realized PnL
- * 3. Personalized live status (if viewed in private DM)
+ * Builds a 6-Hour Community Monitoring Report with token discovery and tracker counts.
  */
 export async function buildPerformanceReportText(userId?: string): Promise<string> {
   const today = new Date().toISOString().slice(0, 10);
@@ -150,17 +145,7 @@ export async function buildPerformanceReportText(userId?: string): Promise<strin
     } catch {}
   }
 
-  let userStatus = '';
-  if (userId) {
-    try {
-      const { getUserPreferences } = await import('./sniper.js');
-      const pref = await getUserPreferences(userId);
-      const wallet = pref.solanaWallet;
-      userStatus = wallet
-        ? '👤 <b>YOUR MONITORING ACCOUNT:</b>\n• <b>Wallet configured:</b> <code>' + wallet.slice(0, 4) + '...' + wallet.slice(-4) + '</code>\n• <b>Auto-Snipe:</b> ' + (pref.autoSnipeEnabled ? 'Enabled in settings (execution remains disabled)' : 'Disabled') + '\n\n'
-        : '👤 <b>YOUR MONITORING ACCOUNT:</b>\n• <b>Wallet:</b> Not configured\n• <b>Trading:</b> Disabled\n\n';
-    } catch {}
-  }
+  const userStatus = userId ? '👤 <b>Account:</b> Monitoring and alerts only\\n\\n' : '';
 
   return [
     '📊 <b>COMMUNITY MONITORING REPORT</b>',
@@ -222,12 +207,8 @@ export function buildPrivateDashboardKeyboard(): any {
         { text: '🗓️ Weekly Report', callback_data: 'cmd_weekly' },
       ],
       [
-        { text: '💵 Set Trade Volume ($10-$50)', callback_data: 'cmd_tradesize' },
-        { text: '💰 Sniper Wallet', callback_data: 'cmd_wallet' },
-      ],
-      [
         { text: '🤖 AI Co-Pilot', callback_data: 'cmd_copilot' },
-        { text: '⚙️ Auto-Snipe Config', callback_data: 'cmd_autosnipe' },
+        { text: '💰 Wallet Info', callback_data: 'cmd_wallet' },
       ],
       [
         { text: '🚀 Full Dashboard Menu', callback_data: 'cmd_start' },
