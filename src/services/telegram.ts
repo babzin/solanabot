@@ -1254,7 +1254,7 @@ export function initTelegramCommands(): void {
     // Ignore known persistent button labels already handled by bot.onText
     const knownButtons = [
       '⚡ scan now', '💎 daily coins', '🏆 top gainers', '📉 daily flops',
-      '🗓️ weekly report', '🤖 ai co-pilot', '📈 price milestones', '💼 my positions',
+      '🗓️ weekly report', '🤖 ai co-pilot', '📈 price milestones',
       '⚙️ auto-snipe', '🟢 auto-snipe on', '🔴 auto-snipe off', '💰 wallet', '❓ help',
       '🚨 exit all trades', 'exit all trades', 'exit all',
       '🚀 /start', '🚀 start', '📊 admin analytics', '💼 set fee wallet'
@@ -2469,17 +2469,6 @@ export async function handleWeeklyReportCommand(chatId: number | string): Promis
       }
     );
   }
-}
-
-/**
- * Displays Active Sniped Positions, Live PnL, and TP/SL status (/positions)
- */
-async function handlePositionsCommand(chatId: number | string, _userId?: string): Promise<void> {
-  await bot.sendMessage(
-    chatId,
-    '💼 <b>Positions and portfolio tracking are disabled.</b> SolanaBot provides token monitoring, risk analysis and alerts only. No paper positions, simulated balances, or trade exits are available.',
-    { parse_mode: 'HTML' }
-  );
 }
 
 /**
