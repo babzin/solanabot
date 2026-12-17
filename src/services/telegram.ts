@@ -2595,10 +2595,6 @@ async function handlePositionsCommand(chatId: number | string, userId?: string):
   }
 }
 
-async function handleSnipeStatus(chatId: number | string, _userId: string, _messageIdToEdit?: number): Promise<void> {
-  await bot.sendMessage(chatId, 'Auto-Snipe is disabled in this monitoring-only build. Token monitoring and alerts do not execute or simulate trades.');
-}
-
 /**
  * Handles any user-submitted token for analysis only.
  * Evaluates risk signals and adds the token to market-price milestone monitoring; it does not execute a trade.
