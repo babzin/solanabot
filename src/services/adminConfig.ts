@@ -57,7 +57,11 @@ export async function initAdminConfig(): Promise<void> {
     if (fs.existsSync(ADMIN_CONFIG_FILE)) {
       const raw = fs.readFileSync(ADMIN_CONFIG_FILE, 'utf-8');
       if (raw) {
-        cachedAdminConfig = { ...cachedAdminConfig, ...JSON.parse(raw) };
+        const loaded = JSON.parse(raw);
+        delete loaded.totalModelFeesUsd;
+        delete loaded.totalModelFeesSol;
+        if (Array.isArray(loaded.transferHistory)) loaded.transferHistory = loaded.transferHistory.filter((record: FeeTransferRecord) => record.isLive);
+        cachedAdminConfig = { ...cachedAdminConfig, ...loaded };
       }
     }
   } catch (err: any) {
@@ -69,7 +73,11 @@ export async function initAdminConfig(): Promise<void> {
     if (redis && redis.status === 'ready') {
       const rawRedis = await redis.get(REDIS_KEY_ADMIN_CONFIG);
       if (rawRedis) {
-        cachedAdminConfig = { ...cachedAdminConfig, ...JSON.parse(rawRedis) };
+        const loaded = JSON.parse(rawRedis);
+        delete loaded.totalModelFeesUsd;
+        delete loaded.totalModelFeesSol;
+        if (Array.isArray(loaded.transferHistory)) loaded.transferHistory = loaded.transferHistory.filter((record: FeeTransferRecord) => record.isLive);
+        cachedAdminConfig = { ...cachedAdminConfig, ...loaded };
       }
     }
   } catch {}
