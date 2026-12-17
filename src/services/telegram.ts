@@ -960,7 +960,7 @@ export function initTelegramCommands(): void {
   });
 
   // Exit command support is retained for the live sniper module only.
-  onTextCmd(/\\/exitall|\\/closeall|\\/sellall|🚨 Exit All Trades|Exit All Trades|🚨 Exit All|Exit All/i, async (msg) => {
+  onTextCmd(/\/exitall|\/closeall|\/sellall|🚨 Exit All Trades|Exit All Trades|🚨 Exit All|Exit All/i, async (msg) => {
     try {
       const result = await exitAllSnipedPositions();
       await bot.sendMessage(msg.chat.id, result.count > 0
@@ -973,7 +973,7 @@ export function initTelegramCommands(): void {
   });
 
   // Manual exit command targets live sniper positions only.
-  onTextCmd(/\\/exit(?:\\s+(.+))?|\\/close(?:\\s+(.+))?|\\/sell(?:\\s+(.+))?/i, async (msg, match) => {
+  onTextCmd(/\/exit(?:\s+(.+))?|\/close(?:\s+(.+))?|\/sell(?:\s+(.+))?/i, async (msg, match) => {
     const query = (match?.[1] || match?.[2] || match?.[3])?.trim();
     if (!query) {
       await bot.sendMessage(msg.chat.id, 'Usage: /exit <mint or ticker>. Paper positions no longer exist.');
@@ -1004,7 +1004,7 @@ export function initTelegramCommands(): void {
   });
 
   // Legacy trade-configuration commands are kept as a compatibility notice only.
-  onTextCmd(/\\/autosnipe(?:\\s+\\w+)?|\\/tradesize(?:\\s+\\S+)?|\\/volume(?:\\s+\\S+)?|\\/allocation(?:\\s+\\S+)?|Auto-Snipe Settings|Set Trade Volume/i, async (msg) => {
+  onTextCmd(/\/autosnipe(?:\s+\w+)?|\/tradesize(?:\s+\S+)?|\/volume(?:\s+\S+)?|\/allocation(?:\s+\S+)?|Auto-Snipe Settings|Set Trade Volume/i, async (msg) => {
     await bot.sendMessage(msg.chat.id, 'Auto-Snipe and trade sizing are disabled. SolanaBot currently provides monitoring, risk analysis and alerts only.', { parse_mode: 'HTML' });
   });
 
@@ -1165,12 +1165,12 @@ export function initTelegramCommands(): void {
   });
 
   // Legacy withdrawal command is explicitly disabled.
-  onTextCmd(/\\/withdraw(?:\\s+\\S+)?(?:\\s+\\S+)?/i, async (msg) => {
+  onTextCmd(/\/withdraw(?:\s+\S+)?(?:\s+\S+)?/i, async (msg) => {
     await bot.sendMessage(msg.chat.id, 'Withdrawals are disabled in this monitoring-only build. No transaction was submitted.', { parse_mode: 'HTML' });
   });
 
   // /help or monitoring guide
-  onTextCmd(/\\/help|❓ Help/i, async (msg) => {
+  onTextCmd(/\/help|❓ Help/i, async (msg) => {
     await bot.sendMessage(
       msg.chat.id,
       `📖 <b>SolanaBot Monitoring Guide</b>\\n\\n` +
