@@ -1043,70 +1043,117 @@
       }
     }
 
-    // Render left radar list
+    // Render radar cards with DOM APIs; never inject token metadata as HTML.
     function renderRadarFeed(tokens, isFlopView = false) {
       const container = document.getElementById('radar-feed');
-      if (!tokens || tokens.length === 0) {
-        const emptyMsg = isFlopView
-          ? 'No flopped coins detected today! All alerted gems are holding strong.'
+      if (!container) return;
+      if (!Array.isArray(tokens) || tokens.length === 0) {
+        const empty = document.createElement('div');
+        empty.style.cssText = 'text-align:center; padding:40px 10px; color:var(--text-dim);';
+        empty.textContent = isFlopView
+          ? 'No flopped coins detected for this period.'
           : 'No early trending gems detected yet. Scanning...';
-        container.innerHTML = `<div style="text-align:center; padding: 40px 10px; color: var(--text-dim);">${emptyMsg}</div>`;
+        container.replaceChildren(empty);
         return;
       }
-      container.innerHTML = '';
-      tokens.forEach((t, idx) => {
+
+      container.replaceChildren();
+      tokens.forEach((token) => {
+        if (!token || typeof token.tokenMint !== 'string') return;
         const card = document.createElement('div');
         card.className = isFlopView ? 'radar-card flop' : 'radar-card';
-        card.dataset.mint = t.tokenMint;
-        if (activeToken && activeToken.tokenMint === t.tokenMint) card.classList.add('active');
+        card.dataset.mint = token.tokenMint;
+        if (activeToken?.tokenMint === token.tokenMint) card.classList.add('active');
 
-        const cardChartUrl = t.dexUrl || `https://dexscreener.com/solana/${t.tokenMint}`;
-        const topBadge = isFlopView
-          ? `<span class="badge-flop">${t.dropFromEntryPct || -50}%</span>`
-          : `<span class="age-badge">${t.ageText || '2m'}</span>`;
+        const chartUrl = safeHttpsUrl(token.dexUrl, ['dexscreener.com'])
+          || `https://dexscreener.com/solana/${encodeURIComponent(token.tokenMint)}`;
 
-        const footerTag = isFlopView
-          ? `<span style="color:#ff6666; font-size:11px; font-weight:700;">🩸 Flopped Coin</span>`
-          : `<span class="safety-tag">✅ Mint/LP Safe</span>`;
+        const top = document.createElement('div');
+        top.className = 'radar-card-top';
+        const identity = document.createElement('div');
+        identity.className = 'token-id';
 
-        card.innerHTML = `
-          <div class="radar-card-top">
-            <div class="token-id">
-              <a href="${cardChartUrl}" target="_blank" title="Open DexScreener Chart" style="text-decoration:none; color:inherit;" onclick="event.stopPropagation();">
-                <span class="token-symbol" style="cursor:pointer; text-decoration:underline dotted;">$${t.tokenSymbol}</span>
-              </a>
-              <a href="${cardChartUrl}" target="_blank" title="Open DexScreener Chart" style="text-decoration:none; color:inherit;" onclick="event.stopPropagation();">
-                <span class="token-name" style="cursor:pointer; text-decoration:underline dotted;">${t.tokenName || ''}</span>
-              </a>
-            </div>
-            ${topBadge}
-          </div>
-          <div class="radar-stats">
-            <div class="r-stat">
-              <span class="r-stat-label">${isFlopView ? 'Current MC' : 'MC'}</span>
-              <span class="r-stat-val" style="color:${isFlopView ? '#ff6666' : 'var(--cyan)'};">${formatUsd(t.currentMarketCap || t.marketCap || t.entryMarketCap)}</span>
-            </div>
-            <div class="r-stat">
-              <span class="r-stat-label">Entry MC</span>
-              <span class="r-stat-val">${formatUsd(t.entryMarketCap || t.marketCap)}</span>
-            </div>
-            <div class="r-stat">
-              <span class="r-stat-label">Liq</span>
-              <span class="r-stat-val">${formatUsd(t.liquidityUsd)}</span>
-            </div>
-          </div>
-          <div class="radar-card-footer">
-            ${footerTag}
-            <span style="font-family:'JetBrains Mono'; font-size:10px; color:var(--text-muted);">${isFlopView ? (t.dropFromPeakPct ? `${t.dropFromPeakPct}% from peak` : 'Dipped') : `Score: ${t.potentialScore || 85}`}</span>
-          </div>
-        `;
+        const symbolLink = document.createElement('a');
+        symbolLink.href = chartUrl;
+        symbolLink.target = '_blank';
+        symbolLink.rel = 'noopener noreferrer';
+        symbolLink.title = 'Open DexScreener chart';
+        symbolLink.style.cssText = 'text-decoration:none;color:inherit;';
+        const symbol = document.createElement('span');
+        symbol.className = 'token-symbol';
+        symbol.style.cssText = 'cursor:pointer;text-decoration:underline dotted;';
+        symbol.textContent = `$${String(token.tokenSymbol || 'TOKEN')}`;
+        symbolLink.appendChild(symbol);
+        symbolLink.addEventListener('click', (event) => event.stopPropagation());
 
-        card.addEventListener('click', () => selectToken(t));
+        const nameLink = document.createElement('a');
+        nameLink.href = chartUrl;
+        nameLink.target = '_blank';
+        nameLink.rel = 'noopener noreferrer';
+        nameLink.title = 'Open DexScreener chart';
+        nameLink.style.cssText = 'text-decoration:none;color:inherit;';
+        const name = document.createElement('span');
+        name.className = 'token-name';
+        name.style.cssText = 'cursor:pointer;text-decoration:underline dotted;';
+        name.textContent = String(token.tokenName || '');
+        nameLink.appendChild(name);
+        nameLink.addEventListener('click', (event) => event.stopPropagation());
+
+        identity.append(symbolLink, nameLink);
+        top.appendChild(identity);
+
+        const badge = document.createElement('span');
+        badge.className = isFlopView ? 'badge-flop' : 'age-badge';
+        badge.textContent = isFlopView
+          ? `${token.dropFromEntryPct ?? '—'}%`
+          : String(token.ageText || '—');
+        top.appendChild(badge);
+        card.appendChild(top);
+
+        const stats = document.createElement('div');
+        stats.className = 'radar-stats';
+        const statRows = [
+          [isFlopView ? 'Current MC' : 'MC', formatUsd(token.currentMarketCap ?? token.marketCap ?? token.entryMarketCap)],
+          ['Entry MC', formatUsd(token.entryMarketCap ?? token.marketCap)],
+          ['Liq', formatUsd(token.liquidityUsd)],
+        ];
+        statRows.forEach(([label, value], index) => {
+          const cell = document.createElement('div');
+          cell.className = 'r-stat';
+          const heading = document.createElement('span');
+          heading.className = 'r-stat-label';
+          heading.textContent = label;
+          const result = document.createElement('span');
+          result.className = 'r-stat-val';
+          result.textContent = value;
+          if (index === 0) result.style.color = isFlopView ? '#ff6666' : 'var(--cyan)';
+          cell.append(heading, result);
+          stats.appendChild(cell);
+        });
+        card.appendChild(stats);
+
+        const footer = document.createElement('div');
+        footer.className = 'radar-card-footer';
+        const status = document.createElement('span');
+        status.className = isFlopView ? '' : 'safety-tag';
+        status.style.cssText = isFlopView ? 'color:#ff6666;font-size:11px;font-weight:700;' : '';
+        status.textContent = isFlopView ? '🩸 Flopped Coin' : '✅ Mint/LP Safe';
+        const score = document.createElement('span');
+        score.style.cssText = "font-family:'JetBrains Mono';font-size:10px;color:var(--text-muted);";
+        score.textContent = isFlopView
+          ? (token.dropFromPeakPct != null ? `${token.dropFromPeakPct}% from peak` : 'Drawdown')
+          : `Score: ${token.potentialScore ?? '—'}`;
+        footer.append(status, score);
+        card.appendChild(footer);
+
+        card.addEventListener('click', () => selectToken(token));
         container.appendChild(card);
       });
 
-      if (!activeToken && tokens.length > 0) {
-        selectToken(tokens[0]);
+      if (!activeToken && container.firstElementChild?.classList.contains('radar-card')) {
+        const firstMint = container.firstElementChild.dataset.mint;
+        const firstToken = tokens.find((token) => token?.tokenMint === firstMint);
+        if (firstToken) selectToken(firstToken);
       }
     }
 
