@@ -157,8 +157,8 @@ export async function buildPerformanceReportText(userId?: string): Promise<strin
       const pref = await getUserPreferences(userId);
       const wallet = pref.solanaWallet;
       userStatus = wallet
-        ? '👤 <b>YOUR MONITORING ACCOUNT:</b>\\n• <b>Wallet configured:</b> <code>' + wallet.slice(0, 4) + '...' + wallet.slice(-4) + '</code>\\n• <b>Auto-Snipe:</b> ' + (pref.autoSnipeEnabled ? 'Enabled in settings (execution remains disabled)' : 'Disabled') + '\\n\\n'
-        : '👤 <b>YOUR MONITORING ACCOUNT:</b>\\n• <b>Wallet:</b> Not configured\\n• <b>Trading:</b> Disabled\\n\\n';
+        ? '👤 <b>YOUR MONITORING ACCOUNT:</b>\n• <b>Wallet configured:</b> <code>' + wallet.slice(0, 4) + '...' + wallet.slice(-4) + '</code>\n• <b>Auto-Snipe:</b> ' + (pref.autoSnipeEnabled ? 'Enabled in settings (execution remains disabled)' : 'Disabled') + '\n\n'
+        : '👤 <b>YOUR MONITORING ACCOUNT:</b>\n• <b>Wallet:</b> Not configured\n• <b>Trading:</b> Disabled\n\n';
     } catch {}
   }
 
