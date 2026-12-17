@@ -1160,104 +1160,184 @@
     // Fetch initial list of trending tokens
     async function loadTrending() {
       try {
-        const res = await fetch('/api/trending');
-        const data = await res.json();
-        if (data.tokens) {
-          allTrendingTokens = data.tokens;
-          trendingTotalMultiplier = data.totalMultiplier || 0;
-          if (data.date) {
-            const dateBadge = document.getElementById('radar-date-badge');
-            if (dateBadge) dateBadge.innerText = `(${data.date})`;
-          }
-          if (currentRadarFilter === 'all') {
-            renderRadarFeed(allTrendingTokens, false);
-            const multSuffix = trendingTotalMultiplier > 0 ? ` (+${trendingTotalMultiplier}X)` : '';
-            const radarBadge = document.getElementById('radar-count');
-            if (radarBadge) {
-              radarBadge.innerText = `${allTrendingTokens.length} LIVE${multSuffix}`;
-              radarBadge.title = `All coins make a total of ${trendingTotalMultiplier}X`;
-            }
-          }
-          if (trendingTotalMultiplier > 0) {
-            const marquee = document.getElementById('ticker-marquee');
-            if (marquee && !document.getElementById('ticker-total-mult')) {
-              const span = document.createElement('span');
-              span.id = 'ticker-total-mult';
-              span.className = 'ticker-item';
-              span.innerHTML = `🚀 <b>TOTAL TOP GAINERS:</b> <span class="badge-win">+${trendingTotalMultiplier}X</span> <i>(all coins make a total of ${trendingTotalMultiplier}X)</i>`;
-              marquee.prepend(span);
-            }
+        const response = await fetch('/api/trending', { headers: { Accept: 'application/json' } });
+        if (!response.ok) throw new Error(`Request failed (${response.status})`);
+        const data = await response.json();
+        if (!data || !Array.isArray(data.tokens)) throw new Error('The trending API returned an invalid response.');
+
+        allTrendingTokens = data.tokens;
+        trendingTotalMultiplier = Number(data.totalMultiplier) || 0;
+        if (data.date) {
+          const dateBadge = document.getElementById('radar-date-badge');
+          if (dateBadge) dateBadge.textContent = `(${data.date})`;
+        }
+        if (currentRadarFilter === 'all') {
+          renderRadarFeed(allTrendingTokens, false);
+          const multSuffix = trendingTotalMultiplier > 0 ? ` (+${trendingTotalMultiplier}X)` : '';
+          const radarBadge = document.getElementById('radar-count');
+          if (radarBadge) {
+            radarBadge.textContent = `${allTrendingTokens.length} LIVE${multSuffix}`;
+            radarBadge.title = `Combined tracked peak multiple: ${trendingTotalMultiplier}X`;
           }
         }
-      } catch (err) {
-        console.error('Failed to load trending tokens:', err);
+        const marquee = document.getElementById('ticker-marquee');
+        if (marquee) {
+          const old = document.getElementById('ticker-total-mult');
+          if (old) old.remove();
+          if (trendingTotalMultiplier > 0) {
+            const span = document.createElement('span');
+            span.id = 'ticker-total-mult';
+            span.className = 'ticker-item';
+            const strong = document.createElement('b');
+            strong.textContent = '🚀 TOTAL TOP GAINERS: ';
+            const value = document.createElement('span');
+            value.className = 'badge-win';
+            value.textContent = `+${trendingTotalMultiplier}X`;
+            const note = document.createElement('i');
+            note.textContent = ` (combined tracked peak multiple: ${trendingTotalMultiplier}X)`;
+            span.append(strong, value, note);
+            marquee.prepend(span);
+          }
+        }
+      } catch (error) {
+        console.error('Failed to load trending tokens:', error);
+        if (currentRadarFilter === 'all') {
+          const feed = document.getElementById('radar-feed');
+          if (feed && !allTrendingTokens.length) feed.textContent = 'Could not load token data. Please refresh the page and try again.';
+          showToast('Could not load trending tokens. Please try again.');
+        }
       }
     }
 
     // Fetch list of flopped coins
     async function loadFlops() {
       try {
-        const res = await fetch('/api/flops');
-        const data = await res.json();
-        floppedTokens = data.tokens || [];
-        flopsTotalDrawdownMultiplier = data.totalDrawdownMultiplier || 0;
-        flopsTotalDrawdownPercent = data.totalDrawdownPercent || 0;
+        const response = await fetch('/api/flops', { headers: { Accept: 'application/json' } });
+        if (!response.ok) throw new Error(`Request failed (${response.status})`);
+        const data = await response.json();
+        if (!data || !Array.isArray(data.tokens)) throw new Error('The flops API returned an invalid response.');
+
+        floppedTokens = data.tokens;
+        flopsTotalDrawdownMultiplier = Number(data.totalDrawdownMultiplier) || 0;
+        flopsTotalDrawdownPercent = Number(data.totalDrawdownPercent) || 0;
         if (data.date) {
           const dateBadge = document.getElementById('radar-date-badge');
-          if (dateBadge) dateBadge.innerText = `(${data.date})`;
+          if (dateBadge) dateBadge.textContent = `(${data.date})`;
         }
         if (currentRadarFilter === 'flops') {
           renderRadarFeed(floppedTokens, true);
           const flopSuffix = flopsTotalDrawdownMultiplier > 0 ? ` (-${flopsTotalDrawdownMultiplier}X)` : '';
           const radarBadge = document.getElementById('radar-count');
           if (radarBadge) {
-            radarBadge.innerText = `${floppedTokens.length} FLOPS${flopSuffix}`;
-            radarBadge.title = `All flop coins make a total drawdown of -${flopsTotalDrawdownMultiplier}X (-${flopsTotalDrawdownPercent}%)`;
+            radarBadge.textContent = `${floppedTokens.length} FLOPS${flopSuffix}`;
+            radarBadge.title = `Combined tracked drawdown: ${flopsTotalDrawdownMultiplier}X (${flopsTotalDrawdownPercent}%)`;
           }
         }
-      } catch (err) {
-        console.error('Failed to load flopped tokens:', err);
+      } catch (error) {
+        console.error('Failed to load flopped tokens:', error);
+        if (currentRadarFilter === 'flops') {
+          const feed = document.getElementById('radar-feed');
+          if (feed) feed.textContent = 'Could not load drawdown data. Please try again.';
+          showToast('Could not load daily flops. Please try again.');
+        }
       }
     }
 
     // Setup Server-Sent Events (SSE) for Real-Time Radar stream
     function initLiveEvents() {
       const evtSource = new EventSource('/api/events');
+      const parseEvent = (event) => {
+        try { return JSON.parse(event.data); }
+        catch (error) {
+          console.warn('Ignoring malformed live event payload:', error);
+          return null;
+        }
+      };
 
-      evtSource.addEventListener('NEW_TRENDING', (e) => {
-        const token = JSON.parse(e.data);
-        showToast(`🔥 <b>NEW EARLY TRENDING:</b> $${token.tokenSymbol} at ${formatUsd(token.marketCap)}!`);
+      evtSource.addEventListener('NEW_TRENDING', (event) => {
+        const token = parseEvent(event);
+        if (!token) return;
+        showToast(`🔥 New early trending token: ${String(token.tokenSymbol || 'TOKEN')} at ${formatUsd(token.marketCap)}`);
         loadTrending();
       });
 
-      evtSource.addEventListener('PRICE_PUMP', (e) => {
-        const pump = JSON.parse(e.data);
-        showToast(`📈 <b>PUMP MILESTONE:</b> $${pump.tokenSymbol} is up <b>${pump.multiplier >= 2 ? pump.multiplier + 'X' : pump.milestonePercent + '%'}</b>! 💸`);
+      evtSource.addEventListener('PRICE_PUMP', (event) => {
+        const pump = parseEvent(event);
+        if (!pump) return;
+        const move = Number(pump.multiplier) >= 2
+          ? `${pump.multiplier}X`
+          : `${pump.milestonePercent ?? '—'}%`;
+        showToast(`📈 Pump milestone: ${String(pump.tokenSymbol || 'TOKEN')} is up ${move}`);
       });
 
-      evtSource.addEventListener('PRICE_DIP', (e) => {
-        const dip = JSON.parse(e.data);
-        showToast(`📉 <b>PULLBACK:</b> $${dip.tokenSymbol} down -${dip.dropPercent}% 🩸`);
+      evtSource.addEventListener('PRICE_DIP', (event) => {
+        const dip = parseEvent(event);
+        if (!dip) return;
+        showToast(`📉 Pullback: ${String(dip.tokenSymbol || 'TOKEN')} down ${dip.dropPercent ?? '—'}%`);
       });
+
+      evtSource.onerror = () => {
+        console.warn('Terminal live event stream disconnected; EventSource will retry automatically.');
+      };
     }
 
-    document.getElementById('btn-copy-mint').addEventListener('click', () => {
-      if (!activeToken) return;
-      navigator.clipboard.writeText(activeToken.tokenMint);
-      showToast('📋 Copied Mint Address to clipboard!');
-    });
+    async function copyActiveMint() {
+      if (!activeToken?.tokenMint) {
+        showToast('Select a token before copying its mint address.');
+        return;
+      }
+
+      try {
+        if (navigator.clipboard?.writeText && window.isSecureContext) {
+          await navigator.clipboard.writeText(activeToken.tokenMint);
+        } else {
+          const temporaryInput = document.createElement('textarea');
+          temporaryInput.value = activeToken.tokenMint;
+          temporaryInput.setAttribute('readonly', '');
+          temporaryInput.style.position = 'fixed';
+          temporaryInput.style.opacity = '0';
+          document.body.appendChild(temporaryInput);
+          temporaryInput.select();
+          const copied = document.execCommand('copy');
+          temporaryInput.remove();
+          if (!copied) throw new Error('Clipboard permission unavailable');
+        }
+        showToast('📋 Mint address copied.');
+      } catch (error) {
+        console.error('Could not copy token mint:', error);
+        showToast('Copy failed. Select the mint address and copy it manually.');
+      }
+    }
+
+    const copyMintButton = document.getElementById('btn-copy-mint');
+    if (copyMintButton) copyMintButton.addEventListener('click', copyActiveMint);
 
     // Initialize
     loadTrending();
     initLiveEvents();
 
     // Check URL path /token/:mint
-    const path = window.location.pathname;
-    if (path.startsWith('/token/')) {
-      const mint = path.replace('/token/', '').trim();
-      fetch(`/api/token/${mint}`).then(r => r.json()).then(t => {
-        if (t && t.tokenMint) selectToken(t);
-      });
+    const tokenPathMatch = window.location.pathname.match(/^\/token\/([^/]+)\/?$/);
+    if (tokenPathMatch) {
+      let mint = '';
+      try { mint = decodeURIComponent(tokenPathMatch[1]); } catch {}
+      if (/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint)) {
+        fetch(`/api/token/${encodeURIComponent(mint)}`, { headers: { Accept: 'application/json' } })
+          .then((response) => {
+            if (!response.ok) throw new Error(`Token request failed (${response.status})`);
+            return response.json();
+          })
+          .then((token) => {
+            if (token?.tokenMint) selectToken(token);
+            else showToast('Token details were not found.');
+          })
+          .catch((error) => {
+            console.error('Failed to load linked token:', error);
+            showToast('Could not load that token. Please try again.');
+          });
+      } else {
+        showToast('The token address in this link is invalid.');
+      }
     }
   </script>
 </body>
