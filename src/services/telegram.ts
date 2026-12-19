@@ -62,6 +62,95 @@ export async function safeSendTelegramMessage(chatId: number | string, text: str
   return lastResult;
 }
 
+
+
+/**
+ * Stores private-chat subscriptions only after a user opens the bot in a DM.
+ * Starting the bot opts that chat into informational monitoring alerts; users
+ * can turn them off with /alerts_off.
+ */
+async function saveTelegramAlertPreference(msg: any, enabled: boolean): Promise<void> {
+  if (msg.chat?.type !== 'private' || !msg.from?.id) return;
+  const telegramUserId = String(msg.from.id);
+  const telegramChatId = String(msg.chat.id);
+  try {
+    await prisma.userPreference.upsert({
+      where: { telegramUserId },
+      create: {
+        telegramUserId,
+        telegramChatId,
+        username: msg.from.username || null,
+        receiveSafeAlerts: enabled,
+        receiveRiskAlerts: enabled,
+      },
+      update: {
+        telegramChatId,
+        username: msg.from.username || null,
+        receiveSafeAlerts: enabled,
+        receiveRiskAlerts: enabled,
+      },
+    });
+  } catch (err: any) {
+    console.warn('⚠️ Could not save Telegram alert preference:', err?.message || err);
+  }
+}
+
+/**
+ * Sends an informational monitoring alert to the configured group/owner and
+ * to private users who have started the bot and enabled the matching alert type.
+ */
+async function sendAlertToRecipients(
+  message: string,
+  options: any,
+  riskAlert = false,
+  photoUrl?: string
+): Promise<void> {
+  const recipients = new Set<string>();
+  const groupChatId = String(env.TELEGRAM_GROUP_CHAT_ID || '');
+  const ownerChatId = String(env.TELEGRAM_CHAT_ID || '');
+  if (groupChatId && groupChatId !== '0') recipients.add(groupChatId);
+  if (ownerChatId && ownerChatId !== '0') recipients.add(ownerChatId);
+
+  try {
+    const preferenceFilter = riskAlert
+      ? { receiveRiskAlerts: true }
+      : { receiveSafeAlerts: true };
+    const subscribers = await prisma.userPreference.findMany({
+      where: {
+        telegramChatId: { not: null },
+        ...preferenceFilter,
+      },
+      select: { telegramChatId: true },
+    });
+    for (const subscriber of subscribers) {
+      if (subscriber.telegramChatId) recipients.add(String(subscriber.telegramChatId));
+    }
+  } catch (err: any) {
+    console.warn('⚠️ Could not load Telegram alert subscribers:', err?.message || err);
+  }
+
+  if (recipients.size === 0) {
+    console.warn('⚠️ No Telegram alert recipients are configured. Set TELEGRAM_CHAT_ID / TELEGRAM_GROUP_CHAT_ID or start the bot in a private chat.');
+    return;
+  }
+
+  const results = await Promise.allSettled(
+    Array.from(recipients).map((chatId) => {
+      if (photoUrl) {
+        return bot.sendPhoto(chatId, photoUrl, { ...options, caption: message });
+      }
+      return bot.sendMessage(chatId, message, options);
+    })
+  );
+  const failures = results.filter((result) => result.status === 'rejected');
+  if (failures.length > 0) {
+    const firstFailure = failures[0].status === 'rejected' ? failures[0].reason : undefined;
+    console.warn(`⚠️ Telegram alert delivery failed for ${failures.length}/${recipients.size} recipient(s):`, firstFailure?.message || firstFailure);
+  } else {
+    console.log(`📨 Telegram monitoring alert delivered to ${recipients.size} recipient(s).`);
+  }
+}
+
 interface CachedAdmin {
   isAdmin: boolean;
   timestamp: number;
@@ -426,28 +515,17 @@ export async function dispatchEarlyTrendingAlert(
     return;
   }
 
-  // Attempt photo alert with card as caption if imageUrl is present and fits Telegram's 1024-character caption limit
-  if (candidate.imageUrl && message.length <= 1024) {
-    try {
-      await bot.sendPhoto(targetGroupChatId, candidate.imageUrl, {
-        caption: message,
-        parse_mode: 'HTML',
-        reply_markup: { inline_keyboard: inlineKeyboard },
-      });
-      return;
-    } catch (photoErr: any) {
-      // Fall through to full text card
-    }
-  }
-
   try {
-    await bot.sendMessage(targetGroupChatId, message, {
+    const options = {
       parse_mode: 'HTML',
       reply_markup: { inline_keyboard: inlineKeyboard },
       disable_web_page_preview: true,
-    });
+    };
+    const photoUrl = candidate.imageUrl && message.length <= 1024 ? candidate.imageUrl : undefined;
+    const isRiskAlert = candidate.slmVerdict?.viabilitySignal === 'NO_GO';
+    await sendAlertToRecipients(message, options, isRiskAlert, photoUrl);
   } catch (err: any) {
-    console.error('⚠️ Failed to dispatch Early Trending Alert:', err.message);
+    console.error('⚠️ Failed to dispatch Early Trending Alert:', err?.message || err);
   }
 }
 
@@ -501,13 +579,13 @@ ${flyingMoney}
   }
 
   try {
-    await bot.sendMessage(targetGroupChatId, message, {
+    await sendAlertToRecipients(message, {
       parse_mode: 'HTML',
       reply_markup: { inline_keyboard: inlineKeyboard },
       disable_web_page_preview: true,
-    });
+    }, false);
   } catch (err: any) {
-    console.error('⚠️ Failed to dispatch Pump Milestone Alert:', err.message);
+    console.error('⚠️ Failed to dispatch Pump Milestone Alert:', err?.message || err);
   }
 }
 
@@ -557,13 +635,13 @@ from ⚡️ <a href="${chartUrl}">${signalLabel}</a>
   }
 
   try {
-    await bot.sendMessage(targetGroupChatId, message, {
+    await sendAlertToRecipients(message, {
       parse_mode: 'HTML',
       reply_markup: { inline_keyboard: inlineKeyboard },
       disable_web_page_preview: true,
-    });
+    }, true);
   } catch (err: any) {
-    console.error('⚠️ Failed to dispatch Dip Milestone Alert:', err.message);
+    console.error('⚠️ Failed to dispatch Dip Milestone Alert:', err?.message || err);
   }
 }
 
@@ -845,6 +923,7 @@ export function initTelegramCommands(): void {
   onTextCmd(/\/start(?:\s+(.+))?|🚀 \/start|🚀 Start|^\/?start$|^\/?menu$/i, async (msg, match) => {
     const payload = match?.[1]?.trim();
     const userId = String(msg.from?.id || msg.chat.id);
+    await saveTelegramAlertPreference(msg, true);
 
     if (payload === 'dashboard' || payload === 'report' || payload === 'guide') {
       const { buildGroupDashboardText, buildPrivateDashboardKeyboard } = await import('./groupPinnedDashboard.js');
@@ -890,6 +969,30 @@ export function initTelegramCommands(): void {
     }
 
     await sendWelcomeDashboard(msg.chat.id);
+  });
+
+  // Private alert subscription controls. /start enables alerts; users can opt out at any time.
+  onTextCmd(/^\/alerts_off(?:@\w+)?$/i, async (msg) => {
+    await saveTelegramAlertPreference(msg, false);
+    await bot.sendMessage(msg.chat.id, '🔕 Private monitoring alerts are now off. Send /alerts_on to enable them again.');
+  });
+
+  onTextCmd(/^\/alerts_on(?:@\w+)?$/i, async (msg) => {
+    await saveTelegramAlertPreference(msg, true);
+    await bot.sendMessage(msg.chat.id, '🔔 Private monitoring alerts are now enabled.');
+  });
+
+  onTextCmd(/^\/monitor(?:@\w+)?$/i, async (msg) => {
+    const { getTrendingChannelMonitorStatus } = await import('./trendingChannelMonitor.js');
+    const status = getTrendingChannelMonitorStatus();
+    const lastCheck = status.lastCheckTimeMs
+      ? new Date(status.lastCheckTimeMs).toLocaleString('en-GB', { timeZone: 'UTC', timeZoneName: 'short' })
+      : 'Not checked yet';
+    await bot.sendMessage(
+      msg.chat.id,
+      `📡 <b>Monitoring service status</b>\n• Poller: ${status.intervalRunning ? 'Running' : 'Stopped'}\n• Check in progress: ${status.isChecking ? 'Yes' : 'No'}\n• Last successful fetch: ${escapeHtml(lastCheck)}\n• Last source post ID: <code>${status.lastProcessedPostId}</code>\n• Signals captured: <code>${status.totalSignalsCaptured}</code>\n\nUse /alerts_on or /alerts_off to control private notifications.`,
+      { parse_mode: 'HTML' }
+    );
   });
 
   // Native Telegram commands and persistent reply-keyboard labels.
