@@ -57,16 +57,19 @@ export async function checkSolearlytrendingChannel(): Promise<void> {
   try {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 12000);
-
-    const response = await fetch('https://t.me/s/solearlytrending', {
-      signal: controller.signal,
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-        'Accept-Language': 'en-US,en;q=0.9',
-      },
-    });
-    clearTimeout(timeout);
+    let response: Response;
+    try {
+      response = await fetch('https://t.me/s/solearlytrending', {
+        signal: controller.signal,
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+          'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+          'Accept-Language': 'en-US,en;q=0.9',
+        },
+      });
+    } finally {
+      clearTimeout(timeout);
+    }
 
     if (!response.ok) {
       throw new Error(`HTTP ${response.status} ${response.statusText}`);
@@ -78,7 +81,7 @@ export async function checkSolearlytrendingChannel(): Promise<void> {
     // Parse message wraps: class="tgme_widget_message_wrap ...
     const parts = html.split('class="tgme_widget_message_wrap');
     if (parts.length <= 1) {
-      isChecking = false;
+      console.warn('⚠️ [Channel Monitor] Telegram preview returned no recognizable message wrappers; will retry on the next cycle.');
       return;
     }
 
@@ -115,6 +118,9 @@ export async function checkSolearlytrendingChannel(): Promise<void> {
 
     // Process any posts newer than lastProcessedPostId
     const newPosts = posts.filter((p) => p.postId > state.lastProcessedPostId);
+    if (newPosts.length === 0) {
+      console.log(`📡 [Channel Monitor] Fetch OK; no new source posts. Latest post #${posts[posts.length - 1]?.postId ?? state.lastProcessedPostId}; ${state.totalSignalsCaptured} signal(s) captured so far.`);
+    }
 
     for (const post of newPosts) {
       state.lastProcessedPostId = Math.max(state.lastProcessedPostId, post.postId);
@@ -174,6 +180,17 @@ export function initTrendingChannelMonitor(): void {
   }, 25000);
 
   console.log('📡 [Channel Monitor] Automated 24/7 @solearlytrending listener activated (25s interval, sub-3GB/month).');
+}
+
+export function getTrendingChannelMonitorStatus(): MonitorState & {
+  intervalRunning: boolean;
+  isChecking: boolean;
+} {
+  return {
+    ...state,
+    intervalRunning: monitorIntervalTimer !== null,
+    isChecking,
+  };
 }
 
 export function stopTrendingChannelMonitor(): void {
