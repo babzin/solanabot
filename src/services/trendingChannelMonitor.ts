@@ -140,7 +140,7 @@ export async function checkSolearlytrendingChannel(): Promise<void> {
               if (res.success) {
                 state.totalSignalsCaptured++;
                 persistState();
-                console.log(`✅ [Channel Monitor] Token $${res.candidate?.tokenSymbol || mint} auto-ingested & sniped successfully!`);
+                console.log(`✅ [Channel Monitor] Token $${res.candidate?.tokenSymbol || mint} evaluated and alert dispatch attempted.`);
               }
             } catch (err: any) {
               processingFailed = true;
