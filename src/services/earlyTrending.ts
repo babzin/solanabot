@@ -856,12 +856,45 @@ export async function processSingleTrendingToken(
 import { initTrendingChannelMonitor } from './trendingChannelMonitor.js';
 
 let earlyRadarTimer: NodeJS.Timeout | null = null;
+let radarCycleInProgress = false;
+const EARLY_RADAR_INTERVAL_MS = 60_000;
 
 /**
- * Initializes the Solana Early Trending Ingestion Engine.
- * Heavy independent discovery is replaced with direct 24/7 @solearlytrending monitoring (sub-3GB/month).
- * Automatically detects incoming posts, audits tokens, broadcasts alerts, and triggers auto-sniping.
+ * Runs the independent multi-source discovery radar and Telegram source monitor together.
+ * Radar cycles are serialized so a slow API/security check cannot overlap the next scan.
+ * Candidate evaluation remains informational: no wallet access or trade execution.
  */
+async function runRadarCycleSafely(): Promise<void> {
+  if (radarCycleInProgress) {
+    console.log('⏳ [Early Radar] Previous scan still running; skipping overlapping cycle.');
+    return;
+  }
+
+  radarCycleInProgress = true;
+  const startedAt = Date.now();
+  try {
+    const alerts = await runEarlyTrendingRadarCycle();
+    console.log(`🔎 [Early Radar] Cycle finished in ${Date.now() - startedAt}ms; ${alerts} new alert(s) dispatched.`);
+  } catch (err: any) {
+    console.error('🚨 [Early Radar] Discovery cycle failed; will retry next interval:', err?.message || err);
+  } finally {
+    radarCycleInProgress = false;
+  }
+}
+
 export function initEarlyTrendingCron(): void {
+  if (earlyRadarTimer) clearInterval(earlyRadarTimer);
+
+  console.log('🔭 [Early Radar] Independent multi-source discovery activated (60s interval).');
+  console.log('📡 [Early Radar] Sources: GeckoTerminal new pools, Pump.fun fresh/active coins, DexScreener profiles/boosts/search.');
+  console.log('🛡️ [Early Radar] Each candidate goes through market activity, contract safety, concentration, and learned-risk checks.');
+
+  // Start the radar promptly, then keep retrying even when sources or APIs temporarily fail.
+  void runRadarCycleSafely();
+  earlyRadarTimer = setInterval(() => {
+    void runRadarCycleSafely();
+  }, EARLY_RADAR_INTERVAL_MS);
+
+  // Keep the external Telegram source monitor as an additional independent ingestion path.
   initTrendingChannelMonitor();
 }
