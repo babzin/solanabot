@@ -849,7 +849,7 @@ export async function processSingleTrendingToken(
   inMemoryAlertedMints.add(candidate.tokenMint);
   lastAlertTimeMs = Date.now();
 
-  console.log(`✅ [Signal Ingestor] $${candidate.tokenSymbol} (${candidate.tokenMint}) alerted and traded successfully!`);
+  console.log(`✅ [Signal Ingestor] ${candidate.tokenSymbol} (${candidate.tokenMint}) processed; monitoring alert dispatch attempted.`);
   return { success: true, candidate };
 }
 
