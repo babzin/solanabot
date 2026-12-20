@@ -123,9 +123,10 @@ export async function checkSolearlytrendingChannel(): Promise<void> {
     }
 
     for (const post of newPosts) {
-      state.lastProcessedPostId = Math.max(state.lastProcessedPostId, post.postId);
-      persistState();
-
+      // Only advance the durable cursor after processing finishes. If token evaluation
+      // throws (for example, a temporary provider/network failure), leave this post
+      // eligible for retry on the next poll instead of silently dropping its signal.
+      let processingFailed = false;
       const isEntry = post.text.includes('New Trending') || isSolearlytrendingSignature(post.fullContent);
 
       if (isEntry) {
@@ -142,6 +143,7 @@ export async function checkSolearlytrendingChannel(): Promise<void> {
                 console.log(`✅ [Channel Monitor] Token $${res.candidate?.tokenSymbol || mint} auto-ingested & sniped successfully!`);
               }
             } catch (err: any) {
+              processingFailed = true;
               console.warn(`⚠️ [Channel Monitor] Ingest error for ${mint}:`, err.message);
             }
           }
@@ -149,6 +151,14 @@ export async function checkSolearlytrendingChannel(): Promise<void> {
       } else if (/is up \d+(\.\d+)?X/i.test(post.text) || /is up \d+%/i.test(post.text)) {
         console.log(`📈 [Channel Monitor] @solearlytrending milestone in post #${post.postId}: ${post.text.slice(0, 80)}`);
       }
+
+      if (processingFailed) {
+        console.warn(`🔁 [Channel Monitor] Post #${post.postId} left unprocessed for retry after an ingest error.`);
+        break;
+      }
+
+      state.lastProcessedPostId = Math.max(state.lastProcessedPostId, post.postId);
+      persistState();
     }
   } catch (err: any) {
     const now = Date.now();
